@@ -460,7 +460,7 @@ function verdictOf(price, c, site) {
   if (!c || price == null || c.src !== 'ref') return null;
   const marge = Math.round(c.med * 0.92 - buyCost(price, site));
   // Trop beau pour être vrai : les iPhone / Apple / montres très bas sont presque toujours bloqués ou des arnaques
-  const floor = /iphone|ipad|macbook|apple watch|airpods/i.test(c.label || '') ? 0.6 : 0.55;
+  const floor = /iphone|ipad|macbook|apple watch|airpods/i.test(c.label || '') ? 0.65 : 0.55;
   if (price < c.med * floor) return { v: 'arnaque', marge, txt: `⚠️ TROP BAS pour un ${c.label} : arnaque probable (photo, bloqué, copie, faux vendeur). Ne paie jamais hors plateforme.` };
   if (price <= c.med * 0.72 && marge >= 50) return { v: 'top', marge, txt: `✅ BONNE AFFAIRE : ${c.label} revendu ~${c.med} €, marge ~+${marge} €${c.vague || c.estimate ? ' (vérifie la version / la config)' : ''}` };
   if (price <= c.med * 0.9 && marge > 0) return { v: 'ok', marge, txt: `🟡 Prix correct, petite marge (~+${marge} €)` };

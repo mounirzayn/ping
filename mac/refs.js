@@ -30,8 +30,8 @@ const gpuRules = Object.entries(GPU).sort((a, b) => b[0].length - a[0].length).m
   return { re: new RegExp(`\\b(?:rtx |gtx )?${core}${tail}\\b`), p, label: (/^rx/.test(k) ? 'Radeon ' : 'RTX ') + k.replace(/^rx /, 'RX ').toUpperCase() };
 });
 
-const IPHONE = [['17 pro max', 1000], ['17 pro', 900], ['air', 800], ['17', 750], ['16 pro max', 800], ['16 pro', 700], ['16 plus', 620], ['16e', 400], ['16', 580],
-  ['15 pro max', 650], ['15 pro', 550], ['15 plus', 480], ['15', 450], ['14 pro max', 520], ['14 pro', 450], ['14 plus', 360], ['14', 340],
+const IPHONE = [['17 pro max', 950], ['17 pro', 850], ['air', 700], ['17', 680], ['16 pro max', 750], ['16 pro', 650], ['16 plus', 560], ['16e', 380], ['16', 520],
+  ['15 pro max', 600], ['15 pro', 500], ['15 plus', 440], ['15', 400], ['14 pro max', 520], ['14 pro', 450], ['14 plus', 360], ['14', 340],
   ['13 pro max', 400], ['13 pro', 350], ['13 mini', 230], ['13', 280], ['12 pro max', 300], ['12 pro', 260], ['12 mini', 160], ['12', 200],
   ['11 pro max', 230], ['11 pro', 200], ['11', 160], ['se', 120], ['xr', 110], ['xs max', 130], ['xs', 110]]
   .map(([k, p]) => r(new RegExp(`\\biphone ?${k.replace(/ /g, ' ?')}(?! ?(?:pro|max|plus|mini|e)\\b)\\b`), p, 'iPhone ' + k.replace(/\b\w/g, (c) => c.toUpperCase()), { storage: true }));

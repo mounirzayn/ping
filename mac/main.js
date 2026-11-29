@@ -490,7 +490,10 @@ const DESC_JS = `(() => {
     || pick('#viTabs_0_is') || pick('.x-item-description') || pick('[class*="description" i]');
   const meta = (document.querySelector('meta[property="og:description"]') || document.querySelector('meta[name="description"]') || {}).content || '';
   const crit = [...document.querySelectorAll('[data-qa-id="criteria_container"] *, [data-testid*="details" i] *')].slice(0, 60).map((e) => e.innerText).join(' ');
-  return (d + ' ' + meta + ' ' + crit).slice(0, 6000);
+  // Bloc vendeur : avis, ancienneté (ce qui trahit les faux comptes)
+  const seller = (document.body ? document.body.innerText : '').split('\n').map((l) => l.trim())
+    .filter((l) => l.length < 90 && /avis|[ée]valuation|membre depuis|nouveau (membre|sur)|annonces? en ligne|inscrit|sur leboncoin depuis|sur vinted depuis/i.test(l)).slice(0, 12).join(' | ');
+  return (d + ' ' + meta + ' ' + crit).slice(0, 6000) + '\n[VENDEUR] ' + seller;
 })()`;
 async function readDescription(url, key) {
   let txt = '';
@@ -503,12 +506,27 @@ async function readDescription(url, key) {
   const bw = workers.get(key); if (bw && !bw.isDestroyed()) bw.destroy(); workers.delete(key);
   return txt;
 }
+// Signaux de faux vendeur / arnaque dans l'annonce
+const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:0|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
+const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
+const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
+function trustOf(desc, title) {
+  const risk = [];
+  if (SELLER_NEW.test(desc)) risk.push('vendeur sans avis / compte récent');
+  if (CONTACT_SCAM.test(desc)) risk.push('contact ou paiement hors plateforme demandé');
+  const hint = URGENT.test(desc + ' ' + title) ? '🏃 Vendeur pressé : propose 15 % de moins' : '';
+  return { risk: risk.join(', '), hint };
+}
+
 async function verifyPepites(w, hits) {
   const ok = [];
   for (const it of hits.slice(0, 4)) {
     const desc = await readDescription(it.url, 'detail:' + w.id);
-    if (!desc) { ok.push(it); continue; } // page illisible : on garde l'estimation sur le titre
+    if (!desc) continue; // page illisible : pas de Pépite sans avoir lu l'annonce
     if (DESC_BAD.test(desc)) continue; // objet en panne, bloqué, pour pièces…
+    const tr = trustOf(desc, it.title);
+    if (tr.risk) continue; // faux compte probable ou paiement hors plateforme : jamais une Pépite
+    it.hint = tr.hint;
     const specs = [...new Set(SPEC_RX.flatMap((rx) => desc.match(rx) || []).map((x) => x.trim().toLowerCase().replace(/(\d)\s+(go|gb|to|tb)\b/, '$1$2')))].slice(0, 6); // « 8 go » → « 8go » (capacité)
     const c = coteForItem(w, it.title + ' ' + specs.join(' '));
     if (!dealOk(w, it, c)) continue; // avec les vraies caractéristiques, ce n'est plus une affaire
@@ -529,6 +547,7 @@ async function checkDetails(w, hits) {
   for (const it of hits.slice(0, 3)) {
     const desc = await readDescription(it.url, 'detail:' + w.id);
     if (desc && DESC_BAD.test(desc)) continue;
+    if (desc) { const tr = trustOf(desc, it.title); it.risk = tr.risk; it.hint = tr.hint; }
     if (desc) { const specs = [...new Set(SPEC_RX.flatMap((rx) => desc.match(rx) || []).map((x) => x.trim().toLowerCase().replace(/(\d)\s+(go|gb|to|tb)\b/, '$1$2')))].slice(0, 6); if (specs.length) it.specs = specs.join(' · '); }
     out.unshift(it);
     await sleep(1200);
@@ -660,7 +679,7 @@ async function check(id, manual = false) {
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 
-  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: (verdictOf(h.price, c, h.site) || {}).txt || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null }; });
+  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null }; });
   state.hits = keepFavs([...stamped, ...state.hits]);
   state.unread += stamped.length;
   save();

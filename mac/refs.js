@@ -4,7 +4,11 @@
 // À ajuster ici si le marché bouge (une ligne = un modèle).
 
 const N = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-  .replace(/[^a-z0-9+]+/g, ' ').replace(/\s+/g, ' ').trim();
+  .replace(/[^a-z0-9+]+/g, ' ').replace(/\s+/g, ' ').trim()
+  // fautes de frappe courantes : ces annonces sont moins vues, donc restent en ligne plus longtemps
+  .replace(/\b(?:ipone|iphne|iphnoe|ifone|aiphone|i phone)\b/g, 'iphone').replace(/\b(?:playstaion|plasytation|playsation|playstatoin|play station)\b/g, 'playstation')
+  .replace(/\bplaystation ?5\b/g, 'ps5').replace(/\bps ?5\b/g, 'ps5').replace(/\b(?:macbok|mackbook|mac book)\b/g, 'macbook').replace(/\b(?:nitendo|nintedo|nintento|nitnendo)\b/g, 'nintendo')
+  .replace(/\b(?:swich|switsh|swicth)\b/g, 'switch').replace(/\b(?:aple|appel)\b/g, 'apple').replace(/\bgame ?boy\b/g, 'gameboy').replace(/\bgame ?cube\b/g, 'gamecube');
 
 const r = (rx, p, label, opt = {}) => ({ rx, p, label, ...opt });
 const DIGI = '(?:digital|digitale|numerique|sans lecteur|edition digitale)';
@@ -26,8 +30,8 @@ const gpuRules = Object.entries(GPU).sort((a, b) => b[0].length - a[0].length).m
   return { re: new RegExp(`\\b(?:rtx |gtx )?${core}${tail}\\b`), p, label: (/^rx/.test(k) ? 'Radeon ' : 'RTX ') + k.replace(/^rx /, 'RX ').toUpperCase() };
 });
 
-const IPHONE = [['17 pro max', 1050], ['17 pro', 950], ['air', 800], ['17', 750], ['16 pro max', 850], ['16 pro', 750], ['16 plus', 620], ['16e', 400], ['16', 580],
-  ['15 pro max', 680], ['15 pro', 580], ['15 plus', 480], ['15', 450], ['14 pro max', 520], ['14 pro', 450], ['14 plus', 360], ['14', 340],
+const IPHONE = [['17 pro max', 1000], ['17 pro', 900], ['air', 800], ['17', 750], ['16 pro max', 800], ['16 pro', 700], ['16 plus', 620], ['16e', 400], ['16', 580],
+  ['15 pro max', 650], ['15 pro', 550], ['15 plus', 480], ['15', 450], ['14 pro max', 520], ['14 pro', 450], ['14 plus', 360], ['14', 340],
   ['13 pro max', 400], ['13 pro', 350], ['13 mini', 230], ['13', 280], ['12 pro max', 300], ['12 pro', 260], ['12 mini', 160], ['12', 200],
   ['11 pro max', 230], ['11 pro', 200], ['11', 160], ['se', 120], ['xr', 110], ['xs max', 130], ['xs', 110]]
   .map(([k, p]) => r(new RegExp(`\\biphone ?${k.replace(/ /g, ' ?')}(?! ?(?:pro|max|plus|mini|e)\\b)\\b`), p, 'iPhone ' + k.replace(/\b\w/g, (c) => c.toUpperCase()), { storage: true }));
@@ -78,6 +82,19 @@ const RULES = [
   r(/\bforerunner ?255\b/, 160, 'Forerunner 255'), r(/\bforerunner ?165\b/, 170, 'Forerunner 165'),
   r(/\btissot prx\b(?=.*\b(?:powermatic|automatique|automatic|80)\b)/, 450, 'Tissot PRX Powermatic 80'),
   r(/\btissot prx\b/, 220, 'Tissot PRX quartz'),
+  // Rétro : les vendeurs de grenier ne connaissent souvent pas la valeur
+  r(/\bgameboy\b(?=.*\badvance\b)(?=.*\bsp\b)|\bgba sp\b/, 90, 'Game Boy Advance SP'),
+  r(/\bgameboy\b(?=.*\badvance\b)|\bgba\b/, 60, 'Game Boy Advance'),
+  r(/\bgameboy\b(?=.*\bcolor\b)/, 60, 'Game Boy Color'),
+  r(/\bgameboy\b(?=.*\bpocket\b)/, 50, 'Game Boy Pocket'),
+  r(/\bgameboy\b/, 50, 'Game Boy', { vague: true }),
+  r(/\bnintendo 64\b|\bn64\b/, 70, 'Nintendo 64'),
+  r(/\bgamecube\b/, 90, 'GameCube'),
+  r(/\bsuper nintendo\b|\bsnes\b/, 90, 'Super Nintendo'),
+  r(/\bnew (?:nintendo )?3ds xl\b/, 160, 'New 3DS XL'),
+  r(/\b3ds xl\b/, 110, '3DS XL'), r(/\b2ds xl\b/, 100, 'New 2DS XL'), r(/\b3ds\b/, 80, '3DS'),
+  r(/\bds lite\b/, 35, 'DS Lite'), r(/\bps ?vita\b/, 120, 'PS Vita'), r(/\bpsp\b/, 55, 'PSP'),
+  r(/\bps2\b(?=.*\bslim\b)/, 50, 'PS2 Slim'),
   // Audio, maison
   r(/\bairpods max\b/, 280, 'AirPods Max'),
   r(/\bdyson\b(?=.*\bgen ?5\b)/, 350, 'Dyson Gen5'), r(/\bdyson\b(?=.*\bv ?15\b)/, 280, 'Dyson V15'), r(/\bdyson\b(?=.*\bv ?12\b)/, 200, 'Dyson V12'),
@@ -109,6 +126,9 @@ function refFor(text, cat) {
       return { p: g.p, label: g.label };
     }
   }
+  // Lot de jeux : valeur à la pièce (~5 € le jeu en revente groupée prudente)
+  const lot = t.match(/\blot (?:de )?(\d{1,3}) ?jeux\b|\b(\d{1,3}) jeux\b/);
+  if (lot && !/\b(?:ps5|switch 2)\b/.test(t)) { const n = +(lot[1] || lot[2]); if (n >= 8 && n <= 300) return { p: n * 5, label: `Lot de ${n} jeux (~5 €/jeu)`, estimate: true }; }
   for (const x of RULES) {
     if (!x.rx.test(t)) continue;
     let p = x.p;

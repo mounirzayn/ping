@@ -136,6 +136,8 @@ function infoPanel(h) {
     d != null ? ['Écart avec la cote', `${d > 0 ? '+' : ''}${d} %`] : null,
     h.marge != null ? ['Marge nette (après ~8 % de négociation)', `${h.marge > 0 ? '+' : ''}${eur(h.marge)}`] : null,
     h.specs ? ['Caractéristiques lues', h.specs] : null,
+    ['Confiance vendeur', h.risk ? '⚠️ ' + h.risk : h.verified || h.hint !== undefined ? 'aucun signal d’arnaque dans l’annonce' : 'annonce non ouverte'],
+    h.hint ? ['Astuce', h.hint] : null,
     ['Site · recherche', `${h.site} · ${h.watchName}`],
     ['Publiée', ago(h.at)],
   ].filter(Boolean);
@@ -327,6 +329,18 @@ const PACK = [
   ['iPhone', 'iphone', 'telephones', ['lbc', 'vinted', 'joybuy']],
   ['Dyson', 'dyson', 'electromenager', ['lbc', 'vinted', 'joybuy']],
   ['Thermomix', 'thermomix', 'electromenager', ['lbc', 'fb']],
+  // Rétro : vendeurs de grenier qui ne connaissent pas la valeur
+  ['Game Boy', 'game boy, gameboy', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['GameCube', 'gamecube', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['Nintendo 64', 'nintendo 64, n64', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['3DS', '3ds', 'consoles', ['lbc', 'vinted']],
+  ['PS Vita', 'ps vita, psvita', 'consoles', ['lbc', 'vinted']],
+  ['Lots de jeux', 'lot jeux, lot de jeux', 'consoles', ['lbc', 'vinted', 'fb'], { max: '150' }],
+  // Fautes de frappe : annonces peu vues, donc encore dispo quand tu arrives
+  ['Faute : ipone', 'ipone', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Faute : playstaion', 'playstaion', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['Faute : nitendo', 'nitendo', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['Faute : macbok', 'macbok', 'informatique', ['lbc', 'vinted', 'fb']],
   // Montres : les copies sont écartées (titre et description), prix plancher sur le luxe
   ['Apple Watch', 'apple watch', 'telephones', ['lbc', 'vinted', 'joybuy']],
   ['Garmin', 'garmin fenix, garmin forerunner, garmin epix', 'telephones', ['lbc', 'vinted']],

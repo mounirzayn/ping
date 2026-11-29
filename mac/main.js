@@ -536,12 +536,12 @@ async function readDescription(url, key) {
 const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:[0-2]|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
 const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
 const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
-const FB_BAIT = /contact(?:e|ez|er)?[- ]moi (?:par|sur|via|en) (?:e-?mail|mail|sms|t[ée]l[ée]?phone|whatsapp|messenger|priv[ée]|mp)|publi[ée]e? [àa] l.instant|\b(?:dm me|message me|still available|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
+const FB_BAIT = /contact(?:e|ez|er)?[- ]moi (?:par|sur|via|en) (?:e-?mail|mail|sms|whatsapp)|publi[ée]e? [àa] l.instant|\b(?:dm me|message me|still available|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
 function trustOf(desc, title) {
   const risk = [];
   const yr = (String(desc).match(/(?:A rejoint Facebook en|Joined Facebook in) (\d{4})/i) || [])[1];
   if (yr && +yr >= new Date().getFullYear() - 1) risk.push(`compte Facebook créé en ${yr}`);
-  if (FB_BAIT.test(desc + ' ' + title)) risk.push('formules typiques des fausses annonces (livraison partout, stock dispo, message en anglais…)');
+  if (/facebook/i.test(desc) && FB_BAIT.test(desc + ' ' + title)) risk.push('formules typiques des fausses annonces (livraison partout, stock dispo, message en anglais…)');
   if (SELLER_NEW.test(desc)) risk.push('vendeur sans avis / compte récent');
   if (CONTACT_SCAM.test(desc)) risk.push('contact ou paiement hors plateforme demandé');
   const hint = URGENT.test(desc + ' ' + title) ? '🏃 Vendeur pressé : propose 15 % de moins' : '';

@@ -120,6 +120,12 @@ function load() {
     });
     state.v14 = true;
   }
+  if (!state.v15) { // trop de recherches à la fois : Joybuy retiré (il bloque), familles secondaires vérifiées moins souvent
+    state.watches = state.watches.filter((w) => !(w.minDeal && w.site === 'Joybuy'));
+    const HOT = /ps5|iphone|rtx|cartes graphiques|macbook|galaxy s|switch|steam deck|pc gamer|ps portal/i;
+    state.watches.forEach((w) => { if (w.minDeal) w.interval = HOT.test(w.name) ? 150 : 420; });
+    state.v15 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -148,14 +154,19 @@ function updateBadge() {
 // ---------- Planification ----------
 // File de vérification : 2 recherches en parallèle, chacune limitée dans le temps,
 // pour qu'une page qui ne répond plus ne bloque jamais les autres.
-const MAX_PARALLEL = 2, CHECK_TIMEOUT = 75000;
+const CHECK_TIMEOUT = 75000;
+// 3 pages en même temps sur secteur, 2 sur batterie
+const maxParallel = () => (onBattery() ? 2 : 3);
 const queue = []; const busy = new Set(); let running = 0;
 function enqueue(fn, id) {
   if (id && (busy.has(id) || queue.some((q) => q.id === id))) return; // déjà prévue
+  // Tes recherches à toi passent devant les Pépites : elles ne doivent jamais attendre
+  const w = id && state.watches.find((x) => x.id === id);
+  if (w && !w.minDeal) { const i = queue.findIndex((q) => { const o = q.id && state.watches.find((x) => x.id === q.id); return o && o.minDeal; }); if (i >= 0) { queue.splice(i, 0, { fn, id }); pump(); return; } }
   queue.push({ fn, id }); pump();
 }
 function pump() {
-  while (running < MAX_PARALLEL && queue.length) {
+  while (running < maxParallel() && queue.length) {
     const { fn, id } = queue.shift(); running++; if (id) busy.add(id);
     let to;
     const timeout = new Promise((_, rej) => { to = setTimeout(() => rej(new Error('timeout')), CHECK_TIMEOUT); });
@@ -200,7 +211,7 @@ function schedule(id, delay) {
 // Économie de batterie : sur batterie (sans chargeur), Ping espace ses passages (x3) pour tenir bien plus longtemps
 const onBattery = () => state.ecoBattery !== false && (() => { try { return powerMonitor.isOnBatteryPower(); } catch { return false; } })();
 function scheduleNext(w, factor = 1) {
-  const base = Math.max(MIN_INTERVAL, w.interval || 60) * factor * (onBattery() ? 3 : 1);
+  const base = Math.max(MIN_INTERVAL, w.interval || 60) * factor * (onBattery() && w.minDeal ? 2 : 1);
   schedule(w.id, base * (0.8 + Math.random() * 0.4) * 1000); // rythme irrégulier, plus humain
 }
 
@@ -478,7 +489,7 @@ function verdictOf(price, c, site) {
 const marginOf = (price, c) => (c && price != null ? Math.round(c.med * 0.92 - price) : null);
 // Mode Pépites : seulement les annonces au moins X % sous leur cote, et seulement si la cote est fiable
 // au-delà de -55 % c'est presque toujours une arnaque, une pièce ou un objet en panne : écarté
-const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); return !!(v && v.v === 'top' && !c.vague); };
+const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
 
 // ---------- Vérification des Pépites : lecture de la description ----------
 // Le titre ne dit pas tout (RAM, carte graphique, défauts…). Pour chaque Pépite candidate, Ping ouvre l'annonce,
@@ -525,7 +536,7 @@ async function readDescription(url, key) {
 const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:[0-2]|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
 const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
 const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
-const FB_BAIT = /contact(?:e|ez|er)?[- ]moi (?:par|sur|via|en) (?:e-?mail|mail|sms|t[ée]l[ée]?phone|whatsapp|messenger|priv[ée]|mp)|\bpar e-?mail\b|publi[ée]e? [àa] l.instant|\b(?:dm me|message me|available|still available\?|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
+const FB_BAIT = /contact(?:e|ez|er)?[- ]moi (?:par|sur|via|en) (?:e-?mail|mail|sms|t[ée]l[ée]?phone|whatsapp|messenger|priv[ée]|mp)|publi[ée]e? [àa] l.instant|\b(?:dm me|message me|still available|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
 function trustOf(desc, title) {
   const risk = [];
   const yr = (String(desc).match(/(?:A rejoint Facebook en|Joined Facebook in) (\d{4})/i) || [])[1];

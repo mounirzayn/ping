@@ -329,6 +329,18 @@ const PACK = [
   ['iPhone', 'iphone', 'telephones', ['lbc', 'vinted', 'joybuy']],
   ['Dyson', 'dyson', 'electromenager', ['lbc', 'vinted', 'joybuy']],
   ['Thermomix', 'thermomix', 'electromenager', ['lbc', 'fb']],
+  // Consoles portables et VR
+  ['PS Portal', 'ps portal, playstation portal', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['ROG Ally', 'rog ally', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['Meta Quest 3', 'quest 3, meta quest 3', 'consoles', ['lbc', 'vinted', 'fb']],
+  ['PS VR2', 'ps vr2, psvr2, playstation vr2', 'consoles', ['lbc', 'vinted', 'fb']],
+  // Téléphones Android
+  ['Galaxy S25', 'galaxy s25, samsung s25', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Galaxy S24', 'galaxy s24, samsung s24', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Galaxy S23', 'galaxy s23, samsung s23', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Galaxy Z Fold', 'z fold, galaxy fold, samsung fold', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Galaxy Z Flip', 'z flip, galaxy flip, samsung flip', 'telephones', ['lbc', 'vinted', 'fb']],
+  ['Google Pixel', 'google pixel, pixel 9, pixel 8', 'telephones', ['lbc', 'vinted', 'fb']],
   // Rétro : vendeurs de grenier qui ne connaissent pas la valeur
   ['Game Boy', 'game boy, gameboy', 'consoles', ['lbc', 'vinted', 'fb']],
   ['GameCube', 'gamecube', 'consoles', ['lbc', 'vinted', 'fb']],

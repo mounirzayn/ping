@@ -112,6 +112,14 @@ function load() {
     }
     state.v13 = true;
   }
+  if (!state.v14) { // Marketplace : retour sur ta session connectée ; Joybuy vérifié moins souvent (sinon il demande une connexion)
+    state.fbMode = 'login';
+    state.watches.forEach((w) => {
+      if (w.site === 'Marketplace' && w.status === 'blocked') { w.status = ''; w.blockedNotified = false; }
+      if (w.site === 'Joybuy') { w.interval = Math.max(w.interval || 0, 900); if (w.status === 'blocked') { w.status = ''; w.blockedNotified = false; } }
+    });
+    state.v14 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -305,8 +313,9 @@ const FB_DISMISS = `(() => { let n = 0;
   }
   for (const d of document.querySelectorAll('[role="dialog"]')) { const c = d.querySelector('[aria-label="Fermer"],[aria-label="Close"]'); if (c) { c.click(); n++; } }
   return n; })()`;
-function getWorker(id, url) {
-  const part = /facebook\.com/.test(url || '') ? FB_PART : PART;
+function getWorker(id, url, forcePart) {
+  // Marketplace : session connectée d'abord (ton compte), session anonyme en secours
+  const part = forcePart || (/facebook\.com/.test(url || '') ? (state.fbMode === 'anon' ? FB_PART : PART) : PART);
   let bw = workers.get(id);
   if (bw && !bw.isDestroyed() && bw._part === part) return bw;
   if (bw && !bw.isDestroyed()) bw.destroy();
@@ -460,7 +469,7 @@ function verdictOf(price, c, site) {
   if (!c || price == null || c.src !== 'ref') return null;
   const marge = Math.round(c.med * 0.92 - buyCost(price, site));
   // Trop beau pour être vrai : les iPhone / Apple / montres très bas sont presque toujours bloqués ou des arnaques
-  const floor = /iphone|ipad|macbook|apple watch|airpods/i.test(c.label || '') ? 0.65 : 0.55;
+  const floor = /iphone|ipad|macbook|apple watch|airpods|samsung|pixel/i.test(c.label || '') ? 0.65 : 0.55;
   if (price < c.med * floor) return { v: 'arnaque', marge, txt: `⚠️ TROP BAS pour un ${c.label} : arnaque probable (photo, bloqué, copie, faux vendeur). Ne paie jamais hors plateforme.` };
   if (price <= c.med * 0.72 && marge >= 50) return { v: 'top', marge, txt: `✅ BONNE AFFAIRE : ${c.label} revendu ~${c.med} €, marge ~+${marge} €${c.vague || c.estimate ? ' (vérifie la version / la config)' : ''}` };
   if (price <= c.med * 0.9 && marge > 0) return { v: 'ok', marge, txt: `🟡 Prix correct, petite marge (~+${marge} €)` };
@@ -623,20 +632,27 @@ async function checkCote(id) {
 async function check(id, manual = false) {
   let w = state.watches.find((x) => x.id === id);
   if (!w || (!w.active && !manual)) return;
-  let result = { items: [], blocked: false };
-  try {
-    const bw = getWorker(id, w.url);
-    await Promise.race([bw.loadURL(w.url).catch(() => {}), sleep(30000)]);
-    await sleep(2500 + Math.random() * 1500);
-    // petit défilement pour charger les vignettes paresseuses
-    for (const y of [700, 1400, 2100]) {
-      await withTimeout(bw.webContents.executeJavaScript(`window.scrollTo(0, ${y}); true`).catch(() => {}), 5000);
-      await sleep(450);
-    }
-    result = await withTimeout(bw.webContents.executeJavaScript(`(${extractListings.toString()})()`), 20000, null);
-    if (!result) throw new Error('La page ne répond pas');
-  } catch (e) {
-    result = { items: [], blocked: false, error: String(e.message || e) };
+  const load = async (part) => {
+    try {
+      const bw = getWorker(id, w.url, part);
+      await Promise.race([bw.loadURL(w.url).catch(() => {}), sleep(30000)]);
+      await sleep(2500 + Math.random() * 1500);
+      // petit défilement pour charger les vignettes paresseuses
+      for (const y of [700, 1400, 2100]) {
+        await withTimeout(bw.webContents.executeJavaScript(`window.scrollTo(0, ${y}); true`).catch(() => {}), 5000);
+        await sleep(450);
+      }
+      const r = await withTimeout(bw.webContents.executeJavaScript(`(${extractListings.toString()})()`), 20000, null);
+      if (!r) throw new Error('La page ne répond pas');
+      return r;
+    } catch (e) { return { items: [], blocked: false, error: String(e.message || e) }; }
+  };
+  let result = await load();
+  // Marketplace vide ou qui demande une connexion : on essaie l'autre session (connectée ↔ anonyme) et on garde celle qui marche
+  if (/facebook\.com/.test(w.url) && !result.items.length) {
+    const other = state.fbMode === 'anon' ? PART : FB_PART;
+    const r2 = await load(other);
+    if (r2.items.length) { result = r2; state.fbMode = other === FB_PART ? 'anon' : 'login'; }
   }
 
   w = state.watches.find((x) => x.id === id);

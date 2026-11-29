@@ -36,6 +36,17 @@ const IPHONE = [['17 pro max', 950], ['17 pro', 850], ['air', 700], ['17', 680],
   ['11 pro max', 230], ['11 pro', 200], ['11', 160], ['se', 120], ['xr', 110], ['xs max', 130], ['xs', 110]]
   .map(([k, p]) => r(new RegExp(`\\biphone ?${k.replace(/ /g, ' ?')}(?! ?(?:pro|max|plus|mini|e)\\b)\\b`), p, 'iPhone ' + k.replace(/\b\w/g, (c) => c.toUpperCase()), { storage: true }));
 
+// Samsung : la marque (samsung / galaxy) doit apparaître, puis le modèle exact
+const SAMSUNG = [
+  [/\bs25 ?ultra\b/, 750, 'Galaxy S25 Ultra'], [/\bs25 ?(?:\+|plus)/, 600, 'Galaxy S25+'], [/\bs25 ?fe\b/, 380, 'Galaxy S25 FE'], [/\bs25\b/, 500, 'Galaxy S25'],
+  [/\bs24 ?ultra\b/, 600, 'Galaxy S24 Ultra'], [/\bs24 ?(?:\+|plus)/, 450, 'Galaxy S24+'], [/\bs24 ?fe\b/, 300, 'Galaxy S24 FE'], [/\bs24\b/, 380, 'Galaxy S24'],
+  [/\bs23 ?ultra\b/, 450, 'Galaxy S23 Ultra'], [/\bs23 ?(?:\+|plus)/, 340, 'Galaxy S23+'], [/\bs23 ?fe\b/, 220, 'Galaxy S23 FE'], [/\bs23\b/, 300, 'Galaxy S23'],
+  [/\bs22 ?ultra\b/, 300, 'Galaxy S22 Ultra'], [/\bs22\b/, 200, 'Galaxy S22'],
+  [/\b(?:z )?fold ?7\b/, 1100, 'Galaxy Z Fold 7'], [/\b(?:z )?fold ?6\b/, 800, 'Galaxy Z Fold 6'], [/\b(?:z )?fold ?5\b/, 550, 'Galaxy Z Fold 5'], [/\b(?:z )?fold ?4\b/, 400, 'Galaxy Z Fold 4'],
+  [/\b(?:z )?flip ?7\b/, 650, 'Galaxy Z Flip 7'], [/\b(?:z )?flip ?6\b/, 450, 'Galaxy Z Flip 6'], [/\b(?:z )?flip ?5\b/, 300, 'Galaxy Z Flip 5'], [/\b(?:z )?flip ?4\b/, 200, 'Galaxy Z Flip 4'],
+  [/\ba56\b/, 250, 'Galaxy A56'], [/\ba55\b/, 200, 'Galaxy A55'], [/\ba54\b/, 150, 'Galaxy A54'],
+].map(([m, p, label]) => ({ rx: { test: (t) => /\b(?:samsung|galaxy)\b/.test(t) && m.test(t) }, p, label: 'Samsung ' + label, storage: true }));
+
 const RULES = [
   // Consoles
   r(new RegExp(`\\bps5 ?pro\\b`), 550, 'PS5 Pro'),
@@ -53,8 +64,24 @@ const RULES = [
   r(/\bsteam deck\b(?=.*\b256\b)/, 290, 'Steam Deck 256 Go'),
   r(/\bsteam deck\b(?=.*\b64\b)/, 250, 'Steam Deck 64 Go'),
   r(/\bsteam deck\b/, 270, 'Steam Deck (version non précisée)', { vague: true }),
+  // Consoles portables, VR
+  r(/\b(?:ps|playstation) ?portal\b/, 140, 'PS Portal'),
+  r(/\brog ally\b(?=.*\bx\b)|\bally x\b/, 520, 'ROG Ally X'),
+  r(/\brog ally\b/, 360, 'ROG Ally'),
+  r(/\blegion go\b/, 400, 'Lenovo Legion Go'),
+  r(/\bquest 3 ?s\b/, 220, 'Meta Quest 3S'),
+  r(/\bquest 3\b(?=.*\b512\b)/, 380, 'Meta Quest 3 512 Go'),
+  r(/\bquest 3\b/, 330, 'Meta Quest 3'),
+  r(/\bquest 2\b/, 130, 'Meta Quest 2'),
+  r(/\bps ?vr ?2\b/, 250, 'PS VR2'),
+  r(/\bps4\b(?=.*\bpro\b)/, 150, 'PS4 Pro'),
+  r(/\bps4\b(?=.*\bslim\b)/, 110, 'PS4 Slim'),
   // iPhone
   ...IPHONE,
+  // Android : Samsung (Galaxy), Google Pixel
+  ...SAMSUNG,
+  ...[['10 pro xl', 850], ['10 pro', 750], ['10', 550], ['9 pro xl', 600], ['9 pro', 550], ['9a', 300], ['9', 400], ['8 pro', 380], ['8a', 250], ['8', 280], ['7 pro', 230], ['7a', 160], ['7', 170]]
+    .map(([k, p]) => r(new RegExp(`\\bpixel ${k.replace(/ /g, ' ?')}(?! ?(?:pro|xl|a)\\b)\\b`), p, 'Google Pixel ' + k.replace(/\b\w/g, (c) => c.toUpperCase()), { storage: true })),
   // MacBook (puce Apple)
   ...[['air', 'm4', 900], ['air', 'm3', 800], ['air', 'm2', 650], ['air', 'm1', 450],
     ['', 'm4 max', 2200], ['', 'm4 pro', 1600], ['', 'm3 max', 1800], ['', 'm3 pro', 1300], ['', 'm2 max', 1500], ['', 'm2 pro', 1100], ['', 'm1 max', 1100], ['', 'm1 pro', 900],
@@ -132,7 +159,7 @@ function refFor(text, cat) {
   for (const x of RULES) {
     if (!x.rx.test(t)) continue;
     let p = x.p;
-    if (x.storage) p = Math.round(p * (/\b(?:2 ?to|2 ?tb)\b/.test(t) ? 1.4 : /\b(?:1 ?to|1 ?tb)\b/.test(t) ? 1.3 : /\b512\b/.test(t) ? 1.2 : /\b256\b/.test(t) ? 1.1 : 1));
+    if (x.storage) p = Math.round(p * (/\b(?:2 ?to|2 ?tb)\b/.test(t) ? 1.4 : /\b(?:1 ?to|1 ?tb)\b/.test(t) ? 1.3 : /\b512 ?(?:go|gb)?\b/.test(t) ? 1.2 : /\b256 ?(?:go|gb)?\b/.test(t) && !/ultra|fold/.test(t) ? 1.1 : 1));
     if (/\b(?:ps5|switch|steam deck)\b/.test(t) && BUNDLE.test(t)) p += 30; // jeux / 2e manette : un peu plus
     return { p, label: x.label, vague: !!x.vague };
   }

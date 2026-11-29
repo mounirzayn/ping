@@ -133,7 +133,7 @@ function save() {
   broadcast();
   maybePushState();
 }
-const publicState = () => ({ ...state, sold: undefined, onBattery: onBattery(), ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, ...w }) => w) });
+const publicState = () => ({ ...state, sold: undefined, fbDup: undefined, onBattery: onBattery(), ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, px, ...w }) => w) });
 function broadcast() {
   BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('state', publicState()); });
   updateBadge();
@@ -497,6 +497,7 @@ const DESC_JS = `(() => {
   const pick = (sel) => { const e = document.querySelector(sel); return e ? e.innerText : ''; };
   const d = pick('[data-qa-id="adview_description_container"]') || pick('[itemprop="description"]') || pick('[data-testid="item-description"]')
     || pick('#viTabs_0_is') || pick('.x-item-description') || pick('[class*="description" i]');
+  const fbx = /facebook\\.com/.test(location.host) ? (document.body ? document.body.innerText : '').slice(0, 4000) : '';
   const meta = (document.querySelector('meta[property="og:description"]') || document.querySelector('meta[name="description"]') || {}).content || '';
   const crit = [...document.querySelectorAll('[data-qa-id="criteria_container"] *, [data-testid*="details" i] *')].slice(0, 60).map((e) => e.innerText).join(' ');
   // Bloc vendeur : avis, ancienneté (ce qui trahit les faux comptes)
@@ -506,7 +507,8 @@ const DESC_JS = `(() => {
   const lbc = vi >= 0 ? bt.slice(vi, vi + 260).replace(/\\s+/g, ' ') : ''; // Leboncoin : bloc « Vendu par »
   const seller = vint || lbc || (document.body ? document.body.innerText : '').split('\\n').map((l) => l.trim())
     .filter((l) => l.length < 90 && /avis|[ée]valuation|membre depuis|nouveau (membre|sur)|annonces? en ligne|inscrit|sur leboncoin depuis|sur vinted depuis|pas encore/i.test(l)).slice(0, 12).join(' | ');
-  return (d + ' ' + meta + ' ' + crit).slice(0, 6000) + '\\n[VENDEUR] ' + seller;
+  const fbj = (fbx.match(/A rejoint Facebook en \\d{4}|Joined Facebook in \\d{4}/i) || [''])[0];
+  return (d + ' ' + fbx + ' ' + meta + ' ' + crit).slice(0, 7000) + '\\n[VENDEUR] ' + (fbj ? fbj + ' | ' : '') + seller;
 })()`;
 async function readDescription(url, key) {
   let txt = '';
@@ -523,8 +525,12 @@ async function readDescription(url, key) {
 const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:[0-2]|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
 const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
 const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
+const FB_BAIT = /\b(?:dm me|message me|available|still available\?|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
 function trustOf(desc, title) {
   const risk = [];
+  const yr = (String(desc).match(/(?:A rejoint Facebook en|Joined Facebook in) (\d{4})/i) || [])[1];
+  if (yr && +yr >= new Date().getFullYear() - 1) risk.push(`compte Facebook créé en ${yr}`);
+  if (FB_BAIT.test(desc + ' ' + title)) risk.push('formules typiques des fausses annonces (livraison partout, stock dispo, message en anglais…)');
   if (SELLER_NEW.test(desc)) risk.push('vendeur sans avis / compte récent');
   if (CONTACT_SCAM.test(desc)) risk.push('contact ou paiement hors plateforme demandé');
   const hint = URGENT.test(desc + ' ' + title) ? '🏃 Vendeur pressé : propose 15 % de moins' : '';
@@ -556,8 +562,9 @@ async function verifyPepites(w, hits) {
 const DETAIL_CATS = new Set(['informatique', 'consoles', 'telephones', 'montres', 'image_son']);
 async function checkDetails(w, hits) {
   const out = [];
-  hits.forEach((it, i) => { if (i >= 3) out.push(it); });
-  for (const it of hits.slice(0, 3)) {
+  const max = w.site === 'Marketplace' ? 5 : 3;
+  hits.forEach((it, i) => { if (i >= max) out.push(it); });
+  for (const it of hits.slice(0, max)) {
     const desc = await readDescription(it.url, 'detail:' + w.id);
     if (desc && DESC_BAD.test(desc)) continue;
     if (desc) { const tr = trustOf(desc, it.title); it.risk = tr.risk; it.hint = tr.hint; }
@@ -690,12 +697,26 @@ async function check(id, manual = false) {
     px[it.id] = it.price;
   }
   if (Object.keys(px).length) { const k = Object.keys(px); w.px = k.length > 600 ? Object.fromEntries(k.slice(-500).map((x) => [x, px[x]])) : px; }
-  const fresh = result.items.filter((it) => !seen.has(it.id)).concat(drops);
+  let fresh = result.items.filter((it) => !seen.has(it.id)).concat(drops);
+  if (w.site === 'Marketplace') {
+    // Faux sur Marketplace : prix appât (1 €, 5 €…) sur de l'électronique, et la même annonce republiée sous un autre numéro
+    const dup = state.fbDup || (state.fbDup = {}); const now = Date.now();
+    for (const k of Object.keys(dup)) if (now - dup[k].t > 48 * 3600e3) delete dup[k];
+    fresh = fresh.filter((it) => {
+      if (it.price != null && it.price < 10 && DETAIL_CATS.has(w.cat)) return false;
+      const k = String(it.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '') + '|' + it.price;
+      const prev = dup[k];
+      if (prev && prev.id !== it.id) { prev.t = now; return false; }
+      dup[k] = { id: it.id, t: now };
+      return true;
+    });
+  }
   result.items.forEach((it) => seen.add(it.id));
   w.seen = [...seen].slice(-MAX_SEEN);
   let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title); return matches(w, it) && !belowCote(w, it, c) && dealOk(w, it, c); }) : [];
   if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
-  else if (hits.length && DETAIL_CATS.has(w.cat)) hits = await checkDetails(w, hits); // PC, consoles, téléphones : on écarte les objets en panne et on récupère la config
+  else if (hits.length && (DETAIL_CATS.has(w.cat) || w.site === 'Marketplace')) hits = await checkDetails(w, hits);
+  if (w.site === 'Marketplace' && hits.length) hits = hits.filter((it) => !it.risk); // Marketplace : on coupe net les annonces suspectes // PC, consoles, téléphones : on écarte les objets en panne et on récupère la config
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 

@@ -491,9 +491,13 @@ const DESC_JS = `(() => {
   const meta = (document.querySelector('meta[property="og:description"]') || document.querySelector('meta[name="description"]') || {}).content || '';
   const crit = [...document.querySelectorAll('[data-qa-id="criteria_container"] *, [data-testid*="details" i] *')].slice(0, 60).map((e) => e.innerText).join(' ');
   // Bloc vendeur : avis, ancienneté (ce qui trahit les faux comptes)
-  const seller = (document.body ? document.body.innerText : '').split('\n').map((l) => l.trim())
-    .filter((l) => l.length < 90 && /avis|[ée]valuation|membre depuis|nouveau (membre|sur)|annonces? en ligne|inscrit|sur leboncoin depuis|sur vinted depuis/i.test(l)).slice(0, 12).join(' | ');
-  return (d + ' ' + meta + ' ' + crit).slice(0, 6000) + '\n[VENDEUR] ' + seller;
+  const rt = document.querySelector('[class*="Rating__rating"]'); // Vinted : note + nombre d'avis du vendeur
+  const vint = rt ? (((rt.innerText || '').match(/\\d+/) || ['0'])[0] + ' avis (' + (rt.getAttribute('aria-label') || '') + ')') : '';
+  const bt = document.body ? document.body.innerText : ''; const vi = bt.indexOf('Vendu par');
+  const lbc = vi >= 0 ? bt.slice(vi, vi + 260).replace(/\\s+/g, ' ') : ''; // Leboncoin : bloc « Vendu par »
+  const seller = vint || lbc || (document.body ? document.body.innerText : '').split('\\n').map((l) => l.trim())
+    .filter((l) => l.length < 90 && /avis|[ée]valuation|membre depuis|nouveau (membre|sur)|annonces? en ligne|inscrit|sur leboncoin depuis|sur vinted depuis|pas encore/i.test(l)).slice(0, 12).join(' | ');
+  return (d + ' ' + meta + ' ' + crit).slice(0, 6000) + '\\n[VENDEUR] ' + seller;
 })()`;
 async function readDescription(url, key) {
   let txt = '';
@@ -507,7 +511,7 @@ async function readDescription(url, key) {
   return txt;
 }
 // Signaux de faux vendeur / arnaque dans l'annonce
-const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:0|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
+const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:[0-2]|aucun|pas d.?)\s*(?:avis|[ée]valuations?)\b|pas encore d.?(?:avis|[ée]valuation)|nouveau (?:membre|sur (?:vinted|leboncoin))|membre depuis (?:aujourd|hier|\d+ ?(?:jours?|j)\b)|depuis (?:aujourd|hier|\d+ jours?)\b)/i;
 const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
 const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
 function trustOf(desc, title) {

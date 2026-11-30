@@ -58,6 +58,7 @@ const RULES = [
   r(/\bswitch 2\b/, 380, 'Switch 2'),
   r(/\bswitch\b(?=.*\boled\b)|\boled\b(?=.*\bswitch\b)/, 220, 'Switch OLED'),
   r(/\bswitch lite\b/, 110, 'Switch Lite'),
+  r(/\b(?:nintendo )?switch\b(?! ?(?:2|oled|lite)\b)/, 140, 'Switch (modèle classique)'),
   r(/\bsteam deck\b(?=.*\boled\b)(?=.*\b(?:1 ?to|1 ?tb)\b)/, 500, 'Steam Deck OLED 1 To'),
   r(/\bsteam deck\b(?=.*\boled\b)/, 430, 'Steam Deck OLED'),
   r(/\bsteam deck\b(?=.*\b512\b)/, 320, 'Steam Deck 512 Go'),

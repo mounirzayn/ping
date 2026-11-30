@@ -291,6 +291,8 @@ function render(s) {
   $('#desktopNotif').checked = S.desktopNotif !== false;
   $('#soundOn').checked = S.soundOn !== false;
   $('#ecoOn').checked = S.ecoBattery !== false;
+  const qu = (S.quietUntil || 0) > Date.now();
+  $('#quietState').textContent = qu ? `· actif jusqu'à ${new Date(S.quietUntil).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '· désactivé';
   $('#ver').textContent = S.version || '';
   const u = S.update; $('#updBar').style.display = u ? 'flex' : 'none';
   if (u) {
@@ -377,6 +379,8 @@ $('#btnPack').onclick = async () => {
   toast(n ? `Pack Pépites ajouté : ${n} recherches 💎` : 'Le pack Pépites est déjà en place');
 };
 $('#ecoOn').onchange = (e) => act('setEco', e.target.checked);
+const quietMinutes = (v) => { if (v !== 'night') return +v; const t = new Date(); t.setDate(t.getDate() + (t.getHours() >= 8 ? 1 : 0)); t.setHours(8, 0, 0, 0); return Math.round((t - Date.now()) / 60000); };
+document.querySelectorAll('[data-quiet]').forEach((b) => { b.onclick = () => act('setQuiet', quietMinutes(b.dataset.quiet)); });
 $('#btnSound').onclick = () => ding();
 $('#btnTopic').onclick = () => {
   const v = $('#topicEdit').value.trim().replace(/[^a-zA-Z0-9_-]/g, '');

@@ -173,6 +173,8 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px}
         <p>3. <button id="btnTest" class="mini">Envoyer une alerte de test</button></p>
         <p><label style="flex-direction:row;align-items:center;gap:8px;color:var(--txt)"><input type="checkbox" id="desktopNotif"> Alertes aussi sur cet ordinateur</label></p>
         <p><label style="flex-direction:row;align-items:center;gap:8px;color:var(--txt)"><input type="checkbox" id="soundOn"> Son à chaque nouvelle annonce</label> <button id="btnSound" class="mini">Écouter</button></p>
+        <p style="margin-top:12px"><b>🔕 Mode silencieux</b> <span id="quietState" class="muted"></span><br><span class="muted">Les alertes arrivent toujours, mais sans son ni vibration sur le téléphone.</span></p>
+        <div class="acts" style="margin:6px 0 10px;display:flex;gap:6px;flex-wrap:wrap"><button class="b" data-quiet="60">1 h</button><button class="b" data-quiet="180">3 h</button><button class="b" data-quiet="480">8 h</button><button class="b" data-quiet="night">Jusqu'à demain 8 h</button><button class="b" data-quiet="0">Désactiver</button></div>
         <p><label style="flex-direction:row;align-items:center;gap:8px;color:var(--txt)"><input type="checkbox" id="ecoOn"> Économie de batterie : sans chargeur, vérifier 3 fois moins souvent</label></p>
       </div>
       <div class="card">

@@ -143,6 +143,11 @@ a.link{color:var(--acc)}
       <p class="muted">Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ».</p>
     </div>
     <div class="card">
+      <p><b>🔕 Mode silencieux</b> <span id="quietState" class="muted"></span></p>
+      <p class="muted">Les alertes arrivent toujours, mais sans son ni vibration.</p>
+      <div class="acts" style="margin:6px 0 0;flex-wrap:wrap"><button class="b" data-quiet="60">1 h</button><button class="b" data-quiet="180">3 h</button><button class="b" data-quiet="480">8 h</button><button class="b" data-quiet="night">Jusqu'à 8 h</button><button class="b" data-quiet="0">Désactiver</button></div>
+    </div>
+    <div class="card">
       <div class="acts" style="margin:0"><button class="b" id="pauseAll">Tout mettre en pause / reprendre</button><button class="b" id="resync">Resynchroniser</button><button class="b" id="logout">Se déconnecter</button></div>
     </div>
     <p class="muted" style="text-align:center"><a class="link" href="./">Ping</a> · par N&amp;K Support</p>
@@ -558,6 +563,14 @@ $('#copyTopic').onclick = async () => { try { await navigator.clipboard.writeTex
 $('#pauseAll').onclick = async () => { if (await send('pauseAll')) toast('Envoyé à l\'ordinateur'); };
 async function doResync() { if (await send('refresh')) { toast('Synchro demandée'); resyncAt = Date.now(); setTimeout(renderPings, 21000); } }
 $('#resync').onclick = doResync;
+// Mode silencieux : l'ordinateur envoie les alertes en priorité minimale (pas de son, pas de vibration) jusqu'à l'heure choisie
+function quietMinutes(v) { if (v !== 'night') return +v; const t = new Date(); t.setDate(t.getDate() + (t.getHours() >= 8 ? 1 : 0)); t.setHours(8, 0, 0, 0); return Math.round((t - Date.now()) / 60000); }
+function showQuiet() { const u = +localStorage.getItem('pingQuiet') || 0; const el = $('#quietState'); if (el) el.textContent = u > Date.now() ? `· jusqu'à ${new Date(u).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '· désactivé'; }
+document.querySelectorAll('[data-quiet]').forEach((b) => { b.onclick = async () => {
+  const m = quietMinutes(b.dataset.quiet);
+  if (await send('setQuiet', m)) { localStorage.setItem('pingQuiet', m > 0 ? Date.now() + m * 60000 : 0); showQuiet(); toast(m > 0 ? 'Silence activé' : 'Silence désactivé'); }
+}; });
+showQuiet(); setInterval(showQuiet, 60000);
 setInterval(() => { if (document.hidden) return; renderSync(); tickAgo(); renderFeed(); }, 30000); // l'heure + l'effacement au bout d'1 h // seulement l'heure, pas toute la liste
 
 boot();

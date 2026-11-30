@@ -126,6 +126,24 @@ function load() {
     state.watches.forEach((w) => { if (w.minDeal) w.interval = HOT.test(w.name) ? 150 : 420; });
     state.v15 = true;
   }
+  if (!state.v16) { // Switch : on efface les alertes, Switch 1 seulement à 50-70 € (console, pas les manettes), grosse marge pour les autres
+    const isSw = (w) => /switch/i.test(w.name || '') || /switch/i.test(w.include || '');
+    const swIds = new Set(state.watches.filter(isSw).map((w) => w.id));
+    state.hits = state.hits.filter((h) => h.fav || !swIds.has(h.watchId));
+    state.watches.forEach((w) => { if (w.minDeal && isSw(w)) w.bigMargin = true; });
+    state.unread = Math.min(state.unread, state.hits.length);
+    if (!state.watches.some((w) => w.priceTarget)) {
+      const group = crypto.randomUUID(), q = encodeURIComponent('nintendo switch');
+      const base = { group, name: 'Switch 1 à 70 € max', cat: 'consoles', min: '50', max: '70', include: 'switch', strict: true, interval: 60, active: true, priceTarget: 70,
+        exclude: 'oled, lite, switch 2, joy-con, joycon, joy con, manette, manettes, pro controller, controller, joystick, dock seul, station seule, chargeur, coque, housse, étui, sacoche, boîte vide, boite vide, cartouche, jeu seul, carte sd, pour pièces, hs, cassée, écran cassé, bloquée' };
+      for (const [site, url] of [
+        ['Leboncoin', `https://www.leboncoin.fr/recherche?category=43&text=${q}&price=50-70&sort=time&order=desc`],
+        ['Vinted', `https://www.vinted.fr/catalog?search_text=${q}&order=newest_first&price_from=50&price_to=70`],
+        ['Marketplace', `https://www.facebook.com/marketplace/paris/search/?query=${q}&sortBy=creation_time_descend&minPrice=50&maxPrice=70`],
+      ]) state.watches.push({ ...base, id: crypto.randomUUID(), site, url, seen: [], primed: false, count: 0, status: 'pending', createdAt: Date.now() });
+    }
+    state.v16 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -489,7 +507,7 @@ function verdictOf(price, c, site) {
 const marginOf = (price, c) => (c && price != null ? Math.round(c.med * 0.92 - price) : null);
 // Mode Pépites : seulement les annonces au moins X % sous leur cote, et seulement si la cote est fiable
 // au-delà de -55 % c'est presque toujours une arnaque, une pièce ou un objet en panne : écarté
-const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
+const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
 
 // ---------- Vérification des Pépites : lecture de la description ----------
 // Le titre ne dit pas tout (RAM, carte graphique, défauts…). Pour chaque Pépite candidate, Ping ouvre l'annonce,
@@ -731,7 +749,7 @@ async function check(id, manual = false) {
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 
-  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null }; });
+  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
   state.hits = keepFavs([...stamped, ...state.hits]);
   state.unread += stamped.length;
   save();
@@ -894,15 +912,18 @@ function ntfyPost(url, body, isAlert = false) {
 const ntfyBlocked = () => Date.now() < ntfyBlockedUntil;
 
 // ---------- Notifications : Mac + téléphone (ntfy) ----------
+// Mode silencieux : les alertes arrivent quand même, mais sans son ni vibration, jusqu'à l'heure choisie
+const quiet = () => (state.quietUntil || 0) > Date.now();
 function notify({ title, message, url, img, inApp, pepite }) {
+  const q = quiet();
   if (state.desktopNotif !== false && Notification.isSupported()) {
-    const n = new Notification({ title, body: message, silent: state.soundOn === false, sound: IS_MAC && state.soundOn !== false ? 'Glass' : undefined });
+    const n = new Notification({ title, body: message, silent: q || state.soundOn === false, sound: IS_MAC && !q && state.soundOn !== false ? 'Glass' : undefined });
     n.on('click', () => { if (inApp) openBrowser(url); else if (/^https:\/\//.test(url)) shell.openExternal(url); });
     n.show();
   }
   if (state.ntfyTopic) {
     // Pépites : priorité maximale (son + vibration longue + bandeau même en Ne pas déranger selon réglages). Alertes normales : haute.
-    const body = { topic: state.ntfyTopic, title, message, click: url, priority: pepite ? 5 : 4, tags: [pepite ? 'gem' : 'bell'] };
+    const body = { topic: state.ntfyTopic, title, message, click: url, priority: q ? 1 : pepite ? 5 : 4, tags: [pepite ? 'gem' : 'bell'].concat(q ? ['zzz'] : []) };
     if (img) body.attach = img;
     ntfyPost(NTFY, JSON.stringify(body), true);
   }
@@ -983,6 +1004,7 @@ async function doAction(type, p, fromWeb = false) {
     case 'setTopic': if (!fromWeb) { state.ntfyTopic = p; save(); listenCmds(); pushState(); } break;
     case 'setDesktop': if (!fromWeb) { state.desktopNotif = !!p; save(); } break;
     case 'setSound': if (!fromWeb) { state.soundOn = !!p; save(); } break;
+    case 'setQuiet': state.quietUntil = +p > 0 ? Date.now() + +p * 60000 : 0; save(); break; // minutes (0 = désactiver), possible depuis le téléphone
     case 'setEco': if (!fromWeb) { state.ecoBattery = !!p; save(); scheduleAll(); } break;
     case 'ntfyLogin': { // crée une clé d'accès sur le compte ntfy (le mot de passe n'est jamais enregistré)
       if (fromWeb) break;

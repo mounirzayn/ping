@@ -144,6 +144,10 @@ function load() {
     }
     state.v16 = true;
   }
+  if (!state.v17) { // recherche « toutes catégories » sans mot-clé : elle renvoie tout Marketplace, on la met en pause
+    state.watches.forEach((w) => { if (!w.minDeal && !String(w.include || '').trim() && (!w.cat || w.cat === 'tout')) w.active = false; });
+    state.v17 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -157,7 +161,7 @@ function save() {
   broadcast();
   maybePushState();
 }
-const publicState = () => ({ ...state, sold: undefined, fbDup: undefined, onBattery: onBattery(), ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, px, ...w }) => w) });
+const publicState = () => ({ ...state, sold: undefined, fbDup: undefined, onBattery: onBattery(), ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, px, recent, ...w }) => w) });
 function broadcast() {
   BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('state', publicState()); });
   updateBadge();
@@ -693,6 +697,9 @@ async function check(id, manual = false) {
 
   w = state.watches.find((x) => x.id === id);
   if (!w) return;
+  // Après une pause, une veille du Mac ou une coupure (> 30 min sans vérifier) : on ne déverse pas tout
+  // ce qui a été publié entre-temps, on mémorise et on repart à zéro
+  if (w.lastCheck && Date.now() - w.lastCheck > 30 * 60000) w.primed = false;
   w.lastCheck = Date.now();
 
   if (result.blocked && !result.items.length) {
@@ -746,6 +753,11 @@ async function check(id, manual = false) {
   if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
   else if (hits.length && (DETAIL_CATS.has(w.cat) || w.site === 'Marketplace')) hits = await checkDetails(w, hits);
   if (w.site === 'Marketplace' && hits.length) hits = hits.filter((it) => !it.risk); // Marketplace : on coupe net les annonces suspectes // PC, consoles, téléphones : on écarte les objets en panne et on récupère la config
+  // Pas plus de 8 annonces par heure et par recherche : au-delà la recherche est trop large, on garde les plus récentes
+  const hour = Date.now() - 3600e3;
+  w.recent = (w.recent || []).filter((t) => t > hour);
+  if (hits.length && w.recent.length + hits.length > 8) hits = hits.slice(0, Math.max(0, 8 - w.recent.length));
+  hits.forEach(() => w.recent.push(Date.now()));
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 

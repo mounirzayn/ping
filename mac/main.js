@@ -170,6 +170,16 @@ function load() {
     state.watches.forEach((w) => { if (!w.minDeal && !w.repair && !w.priceTarget && /^switch$/i.test(String(w.name || w.include || '').trim())) w.active = false; });
     state.v19 = true;
   }
+  if (!state.v20) { // Facebook cache les résultats quand Ping cherche trop souvent : on réduit fortement Marketplace
+    const HOT = /ps5|iphone|pc gamer/i;
+    state.watches.forEach((w) => {
+      if (w.site !== 'Marketplace') return;
+      if (w.minDeal || w.repair) { if (HOT.test(w.name)) w.interval = Math.max(w.interval || 0, 900); else w.active = false; }
+      else w.interval = Math.max(w.interval || 0, 180);
+      if (w.status === 'blocked') { w.status = ''; w.blockedNotified = false; }
+    });
+    state.v20 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -716,6 +726,11 @@ async function checkCote(id) {
 async function check(id, manual = false) {
   let w = state.watches.find((x) => x.id === id);
   if (!w || (!w.active && !manual)) return;
+  if (/facebook\.com/.test(w.url)) { // Marketplace : une page toutes les 40 s maximum, sinon Facebook masque les résultats
+    const wait = (state.lastFb || 0) + 40000 - Date.now();
+    if (wait > 0) await sleep(Math.min(wait, 40000));
+    state.lastFb = Date.now();
+  }
   const load = async (part) => {
     try {
       const bw = getWorker(id, w.url, part);

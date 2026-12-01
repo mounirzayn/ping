@@ -193,7 +193,7 @@ function renderGroups() {
   }
   const ids = (ws) => esc(ws.map((w) => w.id).join(','));
   const SHORT = { Leboncoin: 'LBC', Marketplace: 'Marketplace', Vinted: 'Vinted', eBay: 'eBay', Joybuy: 'Joybuy' };
-  const chip = (w) => `<button class="chip ${w.active ? '' : 'off'}" data-a="${w.status === 'blocked' ? 'open' : 'open'}" data-id="${w.id}" title="${esc(w.active ? (STATUS[w.status] || '') : 'En pause')} · vérifié ${ago(w.lastCheck)}${w.statusMsg ? ' · ' + esc(w.statusMsg) : ''}${w.status === 'blocked' ? ' · clique pour débloquer' : ' · clique pour voir la page'}"><span class="dot ${w.active ? esc(w.status) : ''}"></span>${esc(SHORT[w.site] || w.site)}${w.status === 'blocked' ? ' ⚠️' : ''}</button>`;
+  const chip = (w) => `<button class="chip ${w.active ? '' : 'off'}" data-a="${w.status === 'blocked' ? 'open' : 'open'}" data-id="${w.id}" title="${esc(w.active ? (STATUS[w.status] || '') : 'En pause')} · vérifié ${ago(w.lastCheck)}${w.statusMsg ? ' · ' + esc(w.statusMsg) : ''}${w.status === 'blocked' ? ' · clique pour débloquer' : ' · clique pour voir la page'}"><span class="dot ${w.active ? ({ ok: 'ok', blocked: 'blocked', error: 'error', empty: 'error', pending: '' }[w.status] || '') : ''}"></span>${esc(SHORT[w.site] || w.site)}${w.status === 'blocked' ? ' ⚠️' : ''}</button>`;
   const meta = (w0) => {
     const price = w0.min || w0.max ? `${w0.min ? w0.min + ' €' : '0 €'} → ${w0.max ? w0.max + ' €' : '∞'}` : 'tous prix';
     return `${esc(CATS[w0.cat]?.label || '')} · ${price} · ${w0.interval >= 60 ? Math.round(w0.interval / 60) + ' min' : w0.interval + ' s'}`;

@@ -166,6 +166,10 @@ function load() {
     }
     state.v18 = true;
   }
+  if (!state.v19) { // Switch : seule la recherche « Switch 1 à 70 € max » reste active parmi tes recherches Switch
+    state.watches.forEach((w) => { if (!w.minDeal && !w.repair && !w.priceTarget && /^switch$/i.test(String(w.name || w.include || '').trim())) w.active = false; });
+    state.v19 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);

@@ -89,15 +89,16 @@ function renderFeed() {
     return;
   }
   const unreadIds = new Set(S.hits.slice(0, S.unread).map((h) => h.id));
-  const by = { alertes: S.hits.filter((h) => !isPep(h)), pepites: S.hits.filter(isPep), favoris: S.hits.filter((h) => h.fav) };
-  const lbl = { alertes: '🔔 Alertes', pepites: '💎 Pépites', favoris: '★ Favoris' };
+  const isRep = (h) => h.verdict === 'repair';
+  const by = { alertes: S.hits.filter((h) => !isPep(h) && !isRep(h)), pepites: S.hits.filter((h) => isPep(h) && !isRep(h)), reparer: S.hits.filter(isRep), favoris: S.hits.filter((h) => h.fav) };
+  const lbl = { alertes: '🔔 Alertes', pepites: '💎 Pépites', reparer: '🔧 À réparer', favoris: '★ Favoris' };
   document.querySelectorAll('#feedSeg button').forEach((b) => {
     const m = b.dataset.mode, nNew = by[m].filter((h) => unreadIds.has(h.id)).length;
     b.textContent = `${lbl[m]} (${by[m].length})${m !== 'favoris' && nNew ? ' • ' + nNew + ' new' : ''}`; b.classList.toggle('on', m === feedMode);
   });
   const list = by[feedMode];
   if (!list.length) {
-    const msg = { alertes: ['Aucune alerte pour le moment', 'Les annonces de tes recherches normales arrivent ici.'], pepites: ['Aucune pépite pour le moment', 'Les vraies bonnes affaires (au moins 28 % sous la cote du modèle, 50 € de marge après frais) arrivent ici, après vérification de la description. Il en tombe moins, mais elles valent le coup.'], favoris: ['Aucun favori', 'Clique sur l’étoile ☆ d’une annonce pour la garder : elle ne s’effacera pas au bout d’1 h.'] }[feedMode];
+    const msg = { alertes: ['Aucune alerte pour le moment', 'Les annonces de tes recherches normales arrivent ici.'], pepites: ['Aucune pépite pour le moment', 'Les vraies bonnes affaires (au moins 28 % sous la cote du modèle, 50 € de marge après frais) arrivent ici, après vérification de la description. Il en tombe moins, mais elles valent le coup.'], reparer: ['Rien à réparer pour le moment', 'Les consoles et ordinateurs en panne dont la panne est connue et réparable arrivent ici, avec le coût de la réparation et ta marge. Une panne non précisée ou non réparable (carte mère, liquide, compte bloqué) est écartée.'], favoris: ['Aucun favori', 'Clique sur l’étoile ☆ d’une annonce pour la garder : elle ne s’effacera pas au bout d’1 h.'] }[feedMode];
     el.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${msg[0]}</b>${msg[1]}</div>`; return;
   }
   // Sections par verdict, meilleure marge d'abord
@@ -106,6 +107,7 @@ function renderFeed() {
     ['ok', '🟡 Prix corrects', 'Un peu sous la cote : petite marge, à négocier.'],
     ['cher', '❌ Pas des affaires', 'Au prix du marché ou au-dessus.'],
     ['arnaque', '⚠️ Arnaques probables', 'Beaucoup trop bas pour être vrai : photo, bloqué, copie, faux vendeur.'],
+    ['repair', '🔧 Réparables', 'Panne connue, réparation chiffrée, marge après réparation.'],
     ['', '❔ Modèle non reconnu', 'Ping n’a pas de cote sûre pour ce modèle : juge toi-même.'],
   ];
   const shown = list.slice(0, 200);
@@ -135,14 +137,17 @@ function infoPanel(h) {
     c ? ['Revente estimée (rapide)', `${eur(c)}${h.coteSrc === 'ref' ? ' · cote de référence' : ' · indicatif'}`] : null,
     d != null ? ['Écart avec la cote', `${d > 0 ? '+' : ''}${d} %`] : null,
     h.marge != null ? ['Marge nette (après ~8 % de négociation)', `${h.marge > 0 ? '+' : ''}${eur(h.marge)}`] : null,
+    h.repair ? ['Panne détectée', h.repair.label] : null,
+    h.repair ? ['Réparation', `~${eur(h.repair.diy)} en pièce (toi-même) · ~${eur(h.repair.pro)} chez un réparateur`] : null,
+    h.repair ? ['Marge après réparation', `+${eur(h.repair.mDiy)} toi-même · ${h.repair.mPro >= 0 ? '+' : ''}${eur(h.repair.mPro)} avec réparateur`] : null,
     h.specs ? ['Caractéristiques lues', h.specs] : null,
     ['Confiance vendeur', h.risk ? '⚠️ ' + h.risk : h.verified || h.hint !== undefined ? 'aucun signal d’arnaque dans l’annonce' : 'annonce non ouverte'],
     h.hint ? ['Astuce', h.hint] : null,
     ['Site · recherche', `${h.site} · ${h.watchName}`],
     ['Publiée', ago(h.at)],
   ].filter(Boolean);
-  const advice = h.verdict === 'top' ? 'Fonce vite, mais vérifie les points ci-dessous avant de payer.' : h.verdict === 'ok' ? 'Négocie 10 à 15 % pour que ça vaille le coup.' : h.verdict === 'cher' ? 'Passe ton tour, ou négocie fort.' : h.verdict === 'arnaque' ? 'N’envoie pas d’argent. Paie seulement via la plateforme ou en main propre après avoir vu l’objet.' : 'Compare toi-même avec les ventes terminées eBay.';
-  const checks = CHECKS[h.cat] || ['Vois l’objet en vrai ou paie via la plateforme (protection acheteur)', 'Demande une photo avec ton prénom écrit à côté'];
+  const advice = h.verdict === 'repair' ? 'Demande une vidéo de la panne et le numéro de série avant de te déplacer. Négocie : l’objet est vendu en panne.' : h.verdict === 'top' ? 'Fonce vite, mais vérifie les points ci-dessous avant de payer.' : h.verdict === 'ok' ? 'Négocie 10 à 15 % pour que ça vaille le coup.' : h.verdict === 'cher' ? 'Passe ton tour, ou négocie fort.' : h.verdict === 'arnaque' ? 'N’envoie pas d’argent. Paie seulement via la plateforme ou en main propre après avoir vu l’objet.' : 'Compare toi-même avec les ventes terminées eBay.';
+  const checks = h.verdict === 'repair' ? ['Vidéo de la panne (allumage, message d’erreur)', 'Pas de traces de liquide ni de choc, vis non arrachées (déjà ouvert ?)', 'Compte déconnecté, pas bannie (consoles) ni bloqué (Mac)', 'Pièce dispo : cherche « ' + (h.repair ? h.repair.label : 'pièce') + ' » + le modèle sur AliExpress / iFixit'] : CHECKS[h.cat] || ['Vois l’objet en vrai ou paie via la plateforme (protection acheteur)', 'Demande une photo avec ton prénom écrit à côté'];
   return `<div class="infos">${rows.map(([k, v]) => `<div class="ir"><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join('')}
     <div class="iadv">${esc(advice)}</div>
     <div class="ich"><b>À vérifier avant d’acheter</b>${checks.map((x) => `<div>• ${esc(x)}</div>`).join('')}<div>• Ne paie jamais par virement, PayPal « entre proches » ou carte cadeau</div></div></div>`;
@@ -186,48 +191,45 @@ function renderGroups() {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(w);
   }
-  const card = (ws) => {
-    const w0 = ws[0];
-    const total = ws.reduce((n, w) => n + (w.count || 0), 0);
-    const price = w0.min || w0.max ? ` · ${w0.min ? 'de ' + w0.min + ' €' : ''}${w0.min && w0.max ? ' ' : ''}${w0.max ? "jusqu'à " + w0.max + ' €' : ''}` : '';
-    return `<div class="g">
-      <div class="top"><div>
-        <h3>${esc(w0.include || w0.name)}${w0.city ? ' · ' + esc(w0.city) : ''}</h3>${/leboncoin|facebook|vinted|ebay/.test(w0.url) ? '' : `<div class="f">Lien perso : ${esc(w0.url.slice(0, 60))}…</div>`}
-        <div class="f">${esc(CATS[w0.cat]?.label || '')}${price} · toutes les ${w0.interval >= 60 ? w0.interval / 60 + ' min' : w0.interval + ' s'}${w0.exclude ? ' · sans : ' + esc(w0.exclude) : ''}</div>
-        <div class="f">${total} nouvelle(s) annonce(s) trouvée(s)</div>
-        <div class="f">${(() => { const c = S.cotes && S.cotes[w0.group || w0.id]; return c ? `Prix médian de la recherche : <b style="color:var(--txt)">~${eur(c.med)}</b> (${c.n} annonces relevées). Chaque annonce a sa propre cote.` : 'Cote : relevé des prix en cours…'; })()}</div>
-      </div>
-      <div style="display:flex;gap:6px"><button class="mini" data-gedit="${esc(ws.map((w) => w.id).join(','))}">Modifier</button><button class="mini" data-gdel="${esc(ws.map((w) => w.id).join(','))}">Supprimer</button></div></div>
-      ${w0.strict ? '<div class="f" style="color:var(--acc)">✓ Uniquement l\'objet (accessoires ignorés)</div>' : ''}
-      ${w0.minDeal ? `<div class="f" style="color:#7fd4ff">💎 Pépites : seulement à ${w0.minDeal} % ou plus sous la cote</div>` : ''}
-      <div class="edit" data-editbox="${esc(ws.map((w) => w.id).join(','))}" style="display:none">
+  const ids = (ws) => esc(ws.map((w) => w.id).join(','));
+  const SHORT = { Leboncoin: 'LBC', Marketplace: 'Marketplace', Vinted: 'Vinted', eBay: 'eBay', Joybuy: 'Joybuy' };
+  const chip = (w) => `<button class="chip ${w.active ? '' : 'off'}" data-a="${w.status === 'blocked' ? 'open' : 'open'}" data-id="${w.id}" title="${esc(w.active ? (STATUS[w.status] || '') : 'En pause')} · vérifié ${ago(w.lastCheck)}${w.statusMsg ? ' · ' + esc(w.statusMsg) : ''}${w.status === 'blocked' ? ' · clique pour débloquer' : ' · clique pour voir la page'}"><span class="dot ${w.active ? esc(w.status) : ''}"></span>${esc(SHORT[w.site] || w.site)}${w.status === 'blocked' ? ' ⚠️' : ''}</button>`;
+  const meta = (w0) => {
+    const price = w0.min || w0.max ? `${w0.min ? w0.min + ' €' : '0 €'} → ${w0.max ? w0.max + ' €' : '∞'}` : 'tous prix';
+    return `${esc(CATS[w0.cat]?.label || '')} · ${price} · ${w0.interval >= 60 ? Math.round(w0.interval / 60) + ' min' : w0.interval + ' s'}`;
+  };
+  const editBox = (ws) => { const w0 = ws[0]; return `<div class="edit" data-editbox="${ids(ws)}" style="display:none">
         <label class="wide">Mots-clés<input data-k="include" value="${esc(w0.include || w0.name)}"></label>
         <label>Prix min (€)<input data-k="min" type="number" value="${esc(w0.min)}"></label>
         <label>Prix max (€)<input data-k="max" type="number" value="${esc(w0.max)}"></label>
         <label class="wide">Ignorer les annonces qui contiennent<input data-k="exclude" value="${esc(w0.exclude)}" placeholder="ex : housse, jeu, cassé"></label>
         <label class="wide" style="flex-direction:row;align-items:center;gap:8px;color:var(--txt)"><input type="checkbox" data-k="strict" ${w0.strict ? 'checked' : ''}> Uniquement l'objet lui-même (ignorer accessoires et jeux)</label>
         <label class="wide">Alerter pour<select data-k="minDeal">${[0, 15, 25, 35, 50].map((n) => `<option value="${n}" ${(+w0.minDeal || 0) === n ? 'selected' : ''}>${n ? `💎 Pépites : ${n} % sous la cote` : 'Toutes les annonces'}</option>`).join('')}</select></label>
-        <div class="wide"><button class="mini" data-gsave="${esc(ws.map((w) => w.id).join(','))}" style="background:var(--acc);color:#04120a;border:0;font-weight:700">Enregistrer</button></div>
-      </div>
-      <div class="rows">${ws.map((w) => `
-        <div class="row">
-          <span class="dot ${w.active ? esc(w.status) : ''}"></span>
-          <span class="n">${esc(w.site)}</span>
-          <span class="st">${w.active ? esc(STATUS[w.status] || '') : 'En pause'} · vérifié ${ago(w.lastCheck)}${w.statusMsg ? ' · ' + esc(w.statusMsg) : ''}</span>
-          <span class="acts">
-            ${w.status === 'blocked' ? `<button class="mini" data-a="open" data-id="${w.id}">Débloquer</button>` : ''}
-            <button class="mini" data-a="now" data-id="${w.id}" title="Vérifier maintenant">↻</button>
-            <button class="mini" data-a="toggle" data-id="${w.id}">${w.active ? 'Pause' : 'Reprendre'}</button>
-            <button class="mini" data-a="open" data-id="${w.id}" title="Voir la recherche dans le navigateur Ping">Voir</button>
-          </span>
-        </div>`).join('')}</div>
-    </div>`;
-  };
+        <div class="wide"><button class="mini" data-gsave="${ids(ws)}" style="background:var(--acc);color:#04120a;border:0;font-weight:700">Enregistrer</button></div>
+      </div>`; };
+  const tools = (ws) => { const on = ws.some((w) => w.active); return `<span class="tools">
+      <button class="ic" data-gnow="${ids(ws)}" title="Vérifier maintenant">↻</button>
+      <button class="ic" data-gtog="${ids(ws)}" title="${on ? 'Mettre en pause' : 'Reprendre'}">${on ? '⏸' : '▶'}</button>
+      <button class="ic" data-gedit="${ids(ws)}" title="Modifier">✎</button>
+      <button class="ic del" data-gdel="${ids(ws)}" title="Supprimer">🗑</button></span>`; };
+  const total = (ws) => ws.reduce((n, w) => n + (w.count || 0), 0);
+  // Tes recherches : une carte claire par recherche
+  const card = (ws) => { const w0 = ws[0]; return `<div class="g gc">
+      <div class="top"><div><h3>${esc(w0.name && !/^(💎|🔧)/.test(w0.name) ? w0.name : (w0.include || w0.name).split(',')[0])}</h3><div class="f">${meta(w0)}${w0.exclude ? ' · sans : ' + esc(w0.exclude.split(',').slice(0, 4).join(',')) + (w0.exclude.split(',').length > 4 ? '…' : '') : ''}</div></div>${tools(ws)}</div>
+      <div class="chips">${ws.map(chip).join('')}<span class="cnt">${total(ws)} trouvée(s)</span></div>
+      ${editBox(ws)}</div>`; };
+  // Packs : une ligne par famille, repliés par défaut
+  const line = (ws) => { const w0 = ws[0]; return `<div class="pl"><span class="pn">${esc(w0.name.replace(/^(💎|🔧)\s*/, ''))}</span><span class="chips">${ws.map(chip).join('')}</span><span class="cnt">${total(ws)}</span>${tools(ws)}</div>${editBox(ws)}`; };
   const all = [...groups.values()];
-  const normal = all.filter((ws) => !ws[0].minDeal), pep = all.filter((ws) => ws[0].minDeal);
-  el.innerHTML = `<h2 class="sec">🔔 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche normale. Crée-en une dans « + Nouvelle recherche ».</div>')
-    + (pep.length ? `<h2 class="sec pep">💎 Pack Pépites (${pep.length}) · alertes seulement à −30 % sous la cote</h2>` + pep.map(card).join('') : '');
+  const rep = all.filter((ws) => ws[0].repair), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair);
+  const issues = (list) => list.flat().filter((w) => w.active && w.status === 'blocked').length;
+  const box = (key, title, sub, list) => !list.length ? '' : `<details class="pack" data-pack="${key}" ${openPacks.has(key) ? 'open' : ''}><summary><b>${title}</b> <span>${list.length} recherches · ${list.flat().length} sites${issues(list) ? ` · ⚠️ ${issues(list)} à débloquer` : ''}</span><small>${sub}</small></summary><div class="plist">${list.map(line).join('')}</div></details>`;
+  el.innerHTML = `<h2 class="sec">🔔 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche à toi. Crée-en une dans « + Nouvelle recherche ».</div>')
+    + box('pep', '💎 Pack Pépites', 'Alerte seulement sur une vraie bonne affaire, vendeur vérifié.', pep)
+    + box('rep', '🔧 Pack À réparer', 'Consoles et PC en panne, panne connue et réparable, marge après réparation.', rep);
+  el.querySelectorAll('details.pack').forEach((d) => d.addEventListener('toggle', () => { d.open ? openPacks.add(d.dataset.pack) : openPacks.delete(d.dataset.pack); }));
 }
+const openPacks = new Set();
 let editing = false;
 $('#groups').onclick = async (e) => {
   const ed = e.target.closest('[data-gedit]');
@@ -239,9 +241,13 @@ $('#groups').onclick = async (e) => {
     await act('updateGroup', { ids: sv.dataset.gsave.split(','), include: v('include').value, min: v('min').value, max: v('max').value, exclude: v('exclude').value, strict: v('strict').checked, minDeal: +v('minDeal').value });
     editing = false; toast('Recherche mise à jour'); render(); return;
   }
+  const gn = e.target.closest('[data-gnow]');
+  if (gn) { toast('Vérification lancée'); for (const id of gn.dataset.gnow.split(',')) act('checkNow', id); return; }
+  const gt = e.target.closest('[data-gtog]');
+  if (gt) { const list = gt.dataset.gtog.split(','); const on = S.watches.some((w) => list.includes(w.id) && w.active); for (const id of list) { const w = S.watches.find((x) => x.id === id); if (w && w.active === on) await act('toggle', id); } return; }
   const del = e.target.closest('[data-gdel]');
   if (del) {
-    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Confirmer ?'; return; }
+    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Sûr ?'; setTimeout(() => { del.dataset.sure = ''; del.textContent = '🗑'; }, 3000); return; }
     for (const id of del.dataset.gdel.split(',')) await act('delete', id);
     return toast('Recherche supprimée');
   }
@@ -331,6 +337,13 @@ const PACK = [
   ['iPhone', 'iphone', 'telephones', ['lbc', 'vinted']],
   ['Dyson', 'dyson', 'electromenager', ['lbc', 'vinted']],
   ['Thermomix', 'thermomix', 'electromenager', ['lbc', 'fb']],
+  // 🔧 À réparer : panne connue et réparable, marge après réparation
+  ['PS5 HS', 'ps5 hs, ps5, playstation 5', 'consoles', ['lbc', 'vinted', 'fb'], { repair: true }],
+  ['PS5 en panne', 'ps5 en panne, ps5, playstation 5', 'consoles', ['lbc', 'fb'], { repair: true }],
+  ['Switch HS', 'switch hs, switch', 'consoles', ['lbc', 'vinted', 'fb'], { repair: true }],
+  ['Steam Deck HS', 'steam deck hs, steam deck', 'consoles', ['lbc', 'fb'], { repair: true }],
+  ['PC gamer HS', 'pc gamer hs, pc gamer, pc gaming, ordinateur gamer', 'informatique', ['lbc', 'fb'], { repair: true }],
+  ['MacBook HS', 'macbook hs, macbook', 'informatique', ['lbc', 'vinted', 'fb'], { repair: true }],
   // Consoles portables et VR
   ['PS Portal', 'ps portal, playstation portal', 'consoles', ['lbc', 'vinted', 'fb']],
   ['ROG Ally', 'rog ally', 'consoles', ['lbc', 'vinted', 'fb']],
@@ -370,8 +383,11 @@ $('#btnPack').onclick = async () => {
   const have = new Set(S.watches.filter((w) => w.minDeal).map((w) => w.name));
   let n = 0;
   for (const [name, include, cat, sites, opt = {}] of PACK) {
-    if (have.has('💎 ' + name)) continue;
-    const base = { group: crypto.randomUUID(), city: '', name: '💎 ' + name, cat, min: '', max: cat === 'voitures' ? '1500' : '', include, exclude: cat === 'montres' ? WATCH_EXCL : 'cassé, pour pièces, à réparer, en panne', interval: 120, strict: true, minDeal: 30, ...opt };
+    const pre = opt.repair ? '🔧 ' : '💎 ';
+    if (have.has(pre + name)) continue;
+    const base = opt.repair
+      ? { group: crypto.randomUUID(), city: '', name: pre + name, cat, min: '20', max: '', include, exclude: 'icloud, bloqué, bloquée, banni, bannie, carte mère, boîte vide, manette, joy-con, coque, housse', interval: 300, strict: true, minDeal: 0, ...opt }
+      : { group: crypto.randomUUID(), city: '', name: pre + name, cat, min: '', max: cat === 'voitures' ? '1500' : '', include, exclude: cat === 'montres' ? WATCH_EXCL : 'cassé, pour pièces, à réparer, en panne', interval: 120, strict: true, minDeal: 30, ...opt };
     const q1 = include.split(',')[0].trim();
     await act('addWatches', sites.map((s) => ({ ...base, site: SITE_NAMES[s], url: buildUrl(s, q1, cat, '', '', '') })));
     n++;

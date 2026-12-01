@@ -196,18 +196,18 @@ $('#logout').onclick = () => { store.del('pingTopic'); if (es) es.close(); locat
 
 // ---------- Lecture du canal (ntfy) ----------
 function parseHit(m) {
-  if (!m.title || !/^(🔔|💎|⚠️)/.test(m.title) || /Test Ping|pendant la pause/.test(m.title)) return null; // 🔔 annonce, 💎 pépite
-  const pm = m.title.match(/^(?:🔔|💎|⚠️)\s*([\d\s  .,]+)\s*€/);
+  if (!m.title || !/^(🔔|💎|⚠️|🔧)/.test(m.title) || /Test Ping|pendant la pause/.test(m.title)) return null; // 🔔 annonce, 💎 pépite
+  const pm = m.title.match(/^(?:🔔|💎|⚠️|🔧)\s*([\d\s  .,]+)\s*€/);
   const price = pm ? parseFloat(pm[1].replace(/[\s  .]/g, '').replace(',', '.')) : null;
   const pepite = /·\s*💎/.test(m.title); // les recherches du pack Pépites commencent par 💎
-  const watch = m.title.split('·').slice(pm ? 1 : 0).join('·').replace(/🔔|💎|⚠️/g, '').trim();
+  const watch = m.title.split('·').slice(pm ? 1 : 0).join('·').replace(/🔔|💎|⚠️|🔧/g, '').trim();
   const [title, site, coteL, verdictL] = (m.message || '').split('\n');
   const cm = (coteL || '').match(/Cote ~([\d\s\u202f\u00a0.,]+)\s*€/);
   const cote = cm ? parseFloat(cm[1].replace(/[\s\u202f\u00a0.]/g, '').replace(',', '.')) : null;
   const mm = (coteL || '').match(/marge ~([+-−]?[\d\s\u202f\u00a0.,]+)\s*€/);
   const marge = mm ? parseFloat(mm[1].replace(/[\s\u202f\u00a0.+]/g, '').replace('−', '-').replace(',', '.')) : null;
   const ventes = /ventes eBay/.test(coteL || '');
-  return { id: m.id, at: m.time * 1000, price, watch, title, site: site || '', url: m.click, img: m.attachment ? m.attachment.url : null, cote, marge, ventes, pepite, verdict: verdictL || '', vclass: /^✅/.test(verdictL || '') ? 'good' : /^🟡/.test(verdictL || '') ? 'mid' : /^(❌|⚠️)/.test(verdictL || '') ? 'high' : '' };
+  return { id: m.id, at: m.time * 1000, price, watch, title, site: site || '', url: m.click, img: m.attachment ? m.attachment.url : null, cote, marge, ventes, pepite, verdict: verdictL || '', vclass: /^(✅|🔧)/.test(verdictL || '') ? 'good' : /^🟡/.test(verdictL || '') ? 'mid' : /^(❌|⚠️)/.test(verdictL || '') ? 'high' : '' };
 }
 const etatParts = {};
 function handle(m, live) {
@@ -380,10 +380,10 @@ function renderFeed() {
   }
   const empty = el.querySelector('.empty'); if (empty) empty.remove();
   // Sections par verdict : bonnes affaires d'abord, meilleure marge en haut
-  const vk = (h) => /^✅/.test(h.verdict || '') ? 0 : /^🟡/.test(h.verdict || '') ? 1 : /^❌/.test(h.verdict || '') ? 2 : /^⚠️/.test(h.verdict || '') ? 3 : 4;
-  const SEC = ['✅ Bonnes affaires', '🟡 Prix corrects', '❌ Pas des affaires', '⚠️ Arnaques probables', '❔ Modèle non reconnu'];
+  const vk = (h) => /^🔧/.test(h.verdict || '') ? 5 : /^✅/.test(h.verdict || '') ? 0 : /^🟡/.test(h.verdict || '') ? 1 : /^❌/.test(h.verdict || '') ? 2 : /^⚠️/.test(h.verdict || '') ? 3 : 4;
+  const SEC = ['✅ Bonnes affaires', '🟡 Prix corrects', '❌ Pas des affaires', '⚠️ Arnaques probables', '❔ Modèle non reconnu', '🔧 À réparer'];
   const sorted = all.slice(0, feedLimit).sort((a, b) => vk(a) - vk(b) || (b.marge ?? -1e9) - (a.marge ?? -1e9) || b.at - a.at);
-  const counts = [0, 0, 0, 0, 0]; sorted.forEach((h) => counts[vk(h)]++);
+  const counts = [0, 0, 0, 0, 0, 0]; sorted.forEach((h) => counts[vk(h)]++);
   const shown = []; let last = -1;
   for (const h of sorted) { const k = vk(h); if (k !== last) { shown.push({ sec: k }); last = k; } shown.push(h); }
   const keep = new Set(shown.map((h) => (h.sec != null ? 'sec' + h.sec : h.id)));

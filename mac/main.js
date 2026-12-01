@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const SITE = 'https://mounirzayn.github.io/ping/';
 const { spawn, execFile } = require('child_process');
 const os = require('os');
-const { refFor } = require('./refs.js');
+const { refFor, diagnose } = require('./refs.js');
 let BUILD = {}; try { BUILD = require('./build-info.json'); } catch {}
 const NTFY = process.env.PING_NTFY || 'https://ntfy.sh/';
 const PART = 'persist:ping';
@@ -147,6 +147,24 @@ function load() {
   if (!state.v17) { // recherche « toutes catégories » sans mot-clé : elle renvoie tout Marketplace, on la met en pause
     state.watches.forEach((w) => { if (!w.minDeal && !String(w.include || '').trim() && (!w.cat || w.cat === 'tout')) w.active = false; });
     state.v17 = true;
+  }
+  if (!state.v18) { // Pack « À réparer » ajouté d'office
+    const q = (t) => encodeURIComponent(t);
+    const lbc = (t, c) => `https://www.leboncoin.fr/recherche?category=${c}&text=${q(t)}&price=20-max&sort=time&order=desc`;
+    const vin = (t) => `https://www.vinted.fr/catalog?search_text=${q(t)}&order=newest_first&price_from=20`;
+    const fb = (t) => `https://www.facebook.com/marketplace/paris/search/?query=${q(t)}&sortBy=creation_time_descend&minPrice=20`;
+    const R = [['PS5 HS', 'ps5 hs, ps5, playstation 5', 'consoles', 43, 'lvf'], ['PS5 en panne', 'ps5 en panne, ps5, playstation 5', 'consoles', 43, 'lf'],
+      ['Switch HS', 'switch hs, switch', 'consoles', 43, 'lvf'], ['Steam Deck HS', 'steam deck hs, steam deck', 'consoles', 43, 'lf'],
+      ['PC gamer HS', 'pc gamer hs, pc gamer, pc gaming, ordinateur gamer', 'informatique', 15, 'lf'], ['MacBook HS', 'macbook hs, macbook', 'informatique', 15, 'lvf']];
+    for (const [name, include, cat, lc, sites] of R) {
+      if (state.watches.some((w) => w.name === '🔧 ' + name)) continue;
+      const group = crypto.randomUUID(), t = include.split(',')[0].trim();
+      const base = { group, name: '🔧 ' + name, cat, min: '20', max: '', include, strict: true, interval: 300, active: true, repair: true, minDeal: 0,
+        exclude: 'icloud, bloqué, bloquée, banni, bannie, carte mère, boîte vide, manette, joy-con, coque, housse' };
+      for (const [k, site, url] of [['l', 'Leboncoin', lbc(t, lc)], ['v', 'Vinted', vin(t)], ['f', 'Marketplace', fb(t)]])
+        if (sites.includes(k)) state.watches.push({ ...base, id: crypto.randomUUID(), site, url, seen: [], primed: false, count: 0, status: 'pending' });
+    }
+    state.v18 = true;
   }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
@@ -570,6 +588,28 @@ function trustOf(desc, title) {
   return { risk: risk.join(', '), hint };
 }
 
+// Mode « À réparer » : objet en panne + panne connue et réparable + marge réelle après réparation
+async function verifyRepair(w, hits) {
+  const ok = [];
+  for (const it of hits.slice(0, 4)) {
+    const c = coteForItem(w, it.title);
+    if (!c || c.src !== 'ref' || c.vague) continue;
+    const desc = await readDescription(it.url, 'repair:' + w.id) || '';
+    const tr = trustOf(desc, it.title);
+    if (tr.risk) continue;
+    const d = diagnose(it.title + ' ' + desc);
+    if (!d.broken || !d.fixable) continue;
+    const cost = buyCost(it.price, it.site);
+    const mDiy = Math.round(c.med * 0.92 - cost - d.diy), mPro = Math.round(c.med * 0.92 - cost - d.pro);
+    if (mDiy < 60) continue;
+    it.repair = { label: d.label, diy: d.diy, pro: d.pro, mDiy, mPro, ref: c.med, model: c.label };
+    it.hint = tr.hint;
+    ok.push(it);
+    await sleep(1200);
+  }
+  return ok;
+}
+
 async function verifyPepites(w, hits) {
   const ok = [];
   for (const it of hits.slice(0, 4)) {
@@ -749,8 +789,9 @@ async function check(id, manual = false) {
   }
   result.items.forEach((it) => seen.add(it.id));
   w.seen = [...seen].slice(-MAX_SEEN);
-  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title); return matches(w, it) && !belowCote(w, it, c) && dealOk(w, it, c); }) : [];
-  if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
+  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title); return matches(w, it) && (w.repair ? !!c : !belowCote(w, it, c) && dealOk(w, it, c)); }) : [];
+  if (w.repair && hits.length) hits = await verifyRepair(w, hits); // mode À réparer : on lit la panne, on chiffre la réparation
+  else if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
   else if (hits.length && (DETAIL_CATS.has(w.cat) || w.site === 'Marketplace')) hits = await checkDetails(w, hits);
   if (w.site === 'Marketplace' && hits.length) hits = hits.filter((it) => !it.risk); // Marketplace : on coupe net les annonces suspectes // PC, consoles, téléphones : on écarte les objets en panne et on récupère la config
   // Pas plus de 8 annonces par heure et par recherche : au-delà la recherche est trop large, on garde les plus récentes
@@ -761,7 +802,7 @@ async function check(id, manual = false) {
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 
-  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
+  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
   state.hits = keepFavs([...stamped, ...state.hits]);
   state.unread += stamped.length;
   save();
@@ -772,7 +813,7 @@ async function check(id, manual = false) {
   const overBudget = state.alertDay === today() && (state.alertCount || 0) >= budget;
   const solo = overBudget ? [] : stamped.slice(0, state.ntfyToken ? MAX_NOTIF_PER_CYCLE : 2); // abonnement : jusqu'à 6 alertes détaillées par passage
   solo.forEach((h) => notify({
-    title: `${h.verdict === 'top' ? '💎' : h.verdict === 'arnaque' ? '⚠️' : '🔔'} ${h.price != null ? h.price.toLocaleString('fr-FR') + ' € · ' : ''}${w.minDeal && !w.name.startsWith('💎') ? '💎 ' : ''}${w.name}`,
+    title: `${h.verdict === 'repair' ? '🔧' : h.verdict === 'top' ? '💎' : h.verdict === 'arnaque' ? '⚠️' : '🔔'} ${h.price != null ? h.price.toLocaleString('fr-FR') + ' € · ' : ''}${w.minDeal && !w.name.startsWith('💎') ? '💎 ' : ''}${w.name}`,
     message: `${h.title}\n${h.site}${h.specs ? ' · ' + h.specs : ''}${coteLine(h.price, h.cote, h)}${h.verdictTxt ? '\n' + h.verdictTxt : ''}`,
     url: h.url, img: h.img, pepite: !!w.minDeal,
   }));
@@ -857,7 +898,7 @@ function matches(w, it) {
   if (w.strict && isAccessory(it.title, kwsAll)) return false;
   if (/\$\s?US|\bUSD\b|\bUS\$/i.test(it.title || '')) return false; // annonce à l'étranger (Marketplace)
   // objet seul : on écarte aussi les objets en panne ou bloqués (iCloud, écran fissuré…), où qu'apparaisse le mot
-  if (w.strict && / (icloud|bloque|bloquee|verrouille|fissure|fissuree|casse|cassee|panne|hs|defectueux|defectueuse|pour pieces|a reparer) /.test(' ' + words(it.title).join(' ') + ' ')) return false;
+  if (w.strict && !w.repair && / (icloud|bloque|bloquee|verrouille|fissure|fissuree|casse|cassee|panne|hs|defectueux|defectueuse|pour pieces|a reparer) /.test(' ' + words(it.title).join(' ') + ' ')) return false;
   if (w.strict && it.price != null && it.price <= 1) return false; // prix symbolique (échange, recherche)
   // Prix plancher : une console (ou tout objet cherché) vendue à moins du quart du budget max, c'est presque toujours
   // un jeu, une boîte vide ou un accessoire. Ex. budget 300 € : on ignore ce qui est sous 75 €.
@@ -982,7 +1023,7 @@ async function doAction(type, p, fromWeb = false) {
       const list = (Array.isArray(p) ? p : []).filter((w) => w && ALLOWED_URL.test(w.url || '')).slice(0, 8).map((w) => ({
         group: String(w.group || '').slice(0, 64) || undefined, name: String(w.name || 'Ping').slice(0, 60), site: String(w.site || '').slice(0, 20), cat: String(w.cat || 'tout'),
         url: w.url, min: w.min ?? '', max: w.max ?? '', include: String(w.include || ''), exclude: String(w.exclude || '').slice(0, 300),
-        interval: Math.max(MIN_INTERVAL, +w.interval || 60), strict: !!w.strict, minDeal: Math.max(0, Math.min(80, +w.minDeal || 0)), city: String(w.city || '').slice(0, 60),
+        interval: Math.max(MIN_INTERVAL, +w.interval || 60), strict: !!w.strict, minDeal: Math.max(0, Math.min(80, +w.minDeal || 0)), city: String(w.city || '').slice(0, 60), repair: !!w.repair,
         id: crypto.randomUUID(), seen: [], primed: false, count: 0, status: 'pending', active: true,
       }));
       state.watches.push(...list); save(); scheduleAll(); break;

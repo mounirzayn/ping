@@ -168,3 +168,45 @@ function refFor(text, cat) {
 }
 
 module.exports = { refFor, N };
+
+// ---------- Mode « À réparer » ----------
+// Pannes courantes et ce qu'elles coûtent à réparer (pièce si tu le fais toi-même / réparateur).
+// Une panne non identifiée = trop risqué, jamais proposé comme Pépite.
+const FIX = [
+  // consoles
+  { m: /\bps5\b/, rx: /\bhdmi\b|pas d.?image|pas d.?affichage|[ée]cran noir/, label: 'port HDMI', diy: 15, pro: 90 },
+  { m: /\bps5\b/, rx: /lecteur|ne lit (?:pas|plus)|disques?/, label: 'lecteur de disque', diy: 45, pro: 90 },
+  { m: /\bps5\b/, rx: /surchauff|ventil|bruit|s.?[ée]teint (?:tout seul|seule)|p[aâ]te thermique/, label: 'surchauffe / ventilateur', diy: 15, pro: 60 },
+  { m: /\bps5\b/, rx: /mode sans [ée]chec|boucle|mise [àa] jour|logiciel|bloqu[ée]e? au d[ée]marrage/, label: 'logiciel (réinstallation)', diy: 0, pro: 30 },
+  { m: /\bswitch\b/, rx: /[ée]cran (?:cass|fissur|bris)|vitre/, label: 'écran / vitre', diy: 35, pro: 80 },
+  { m: /\bswitch\b/, rx: /(?:ne )?charge (?:pas|plus)|chargement|usb ?c|port de charge|ne s.?allume (?:pas|plus)/, label: 'charge (port USB-C / puce)', diy: 20, pro: 70 },
+  { m: /\bswitch\b/, rx: /lecteur (?:de )?(?:cartouche|jeu|carte)|ne lit (?:pas|plus)/, label: 'lecteur de cartouche', diy: 12, pro: 50 },
+  { m: /\bswitch\b/, rx: /joy.?con|drift/, label: 'Joy-Con (drift)', diy: 8, pro: 30 },
+  { m: /\bsteam deck\b/, rx: /[ée]cran|joystick|drift|ventil|ssd/, label: 'écran / joystick / ventilateur', diy: 30, pro: 90 },
+  // ordinateurs
+  { m: /\bmacbook\b/, rx: /[ée]cran (?:cass|fissur|ray|ligne)|dalle/, label: 'écran', diy: 180, pro: 350 },
+  { m: /\bmacbook\b/, rx: /clavier|touche/, label: 'clavier', diy: 60, pro: 180 },
+  { m: /\bmacbook\b/, rx: /batterie|ne tient (?:pas|plus) la charge|gonfl/, label: 'batterie', diy: 60, pro: 140 },
+  { m: /\bmacbook\b/, rx: /ne charge (?:pas|plus)|magsafe|port usb/, label: 'charge', diy: 25, pro: 120 },
+  { m: /\b(?:pc|tour|ordinateur|config)\b/, rx: /ne d[ée]marre (?:pas|plus)|ne s.?allume (?:pas|plus)|alim(?:entation)?/, label: 'alimentation (le plus fréquent)', diy: 50, pro: 90 },
+  { m: /\b(?:pc|tour|ordinateur|config)\b/, rx: /windows|logiciel|[ée]cran bleu|bsod|formater/, label: 'logiciel (réinstallation Windows)', diy: 0, pro: 40 },
+  { m: /\b(?:pc|tour|ordinateur|config)\b/, rx: /\bssd\b|disque dur/, label: 'disque / SSD', diy: 40, pro: 70 },
+  { m: /\b(?:pc|tour|ordinateur|config)\b/, rx: /\bram\b|m[ée]moire/, label: 'mémoire RAM', diy: 30, pro: 60 },
+  { m: /\b(?:pc|tour|ordinateur|config|portable)\b/, rx: /ventil|surchauff|bruit/, label: 'ventilateur / surchauffe', diy: 15, pro: 50 },
+];
+// Pannes qu'on ne répare pas (ou pas légalement) : on n'achète pas
+const NOFIX = /icloud|bloqu[ée]e? (?:compte|apple|icloud|activation)|verrou d.?activation|\bbanni|\bban\b|carte m[èe]re|\bapu\b|court.?circuit|oxyd|liquide|\bdans l.eau\b|noy[ée]|fondu|br[ûu]l|vol[ée]e?\b|sans papiers|pi[èe]ces manquantes|bo[iî]te vide/;
+const BROKEN = /\bhs\b|en panne|pour pi[èe]ces|[àa] r[ée]parer|ne marche (?:pas|plus)|ne fonctionne (?:pas|plus)|d[ée]fectueu|cass[ée]|fissur|probl[èe]me|bug|ne s.?allume|ne d[ée]marre|ne charge|ne lit|[ée]cran noir|pas d.?image/;
+
+// Renvoie { broken, fixable, label, diy, pro } d'après le titre + la description
+function diagnose(text) {
+  const t = N(text);
+  if (!BROKEN.test(t)) return { broken: false };
+  if (NOFIX.test(t)) return { broken: true, fixable: false, label: 'panne non réparable (carte mère, liquide, compte bloqué ou banni)' };
+  const hits = FIX.filter((f) => f.m.test(t) && f.rx.test(t));
+  if (!hits.length) return { broken: true, fixable: false, label: 'panne non précisée : trop risqué' };
+  const worst = hits.reduce((a, b) => (b.pro > a.pro ? b : a));
+  return { broken: true, fixable: true, label: hits.map((h) => h.label).join(' + '), diy: hits.reduce((n, h) => n + h.diy, 0), pro: hits.reduce((n, h) => n + h.pro, 0), worst: worst.label };
+}
+
+module.exports.diagnose = diagnose;

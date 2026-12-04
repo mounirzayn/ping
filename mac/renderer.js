@@ -219,13 +219,14 @@ function renderGroups() {
       <div class="chips">${ws.map(chip).join('')}<span class="cnt">${total(ws)} trouvée(s)</span></div>
       ${editBox(ws)}</div>`; };
   // Packs : une ligne par famille, repliés par défaut
-  const line = (ws) => { const w0 = ws[0]; return `<div class="pl"><span class="pn">${esc(w0.name.replace(/^(💎|🔧)\s*/, ''))}</span><span class="chips">${ws.map(chip).join('')}</span><span class="cnt">${total(ws)}</span>${tools(ws)}</div>${editBox(ws)}`; };
+  const line = (ws) => { const w0 = ws[0]; return `<div class="pl"><span class="pn">${esc(w0.name.replace(/^(💎|🔧|🚗)\s*/, ''))}</span><span class="chips">${ws.map(chip).join('')}</span><span class="cnt">${total(ws)}</span>${tools(ws)}</div>${editBox(ws)}`; };
   const all = [...groups.values()];
-  const rep = all.filter((ws) => ws[0].repair), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair);
+  const car = all.filter((ws) => ws[0].car), rep = all.filter((ws) => ws[0].repair), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair && !ws[0].car), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair && !ws[0].car);
   const issues = (list) => list.flat().filter((w) => w.active && w.status === 'blocked').length;
   const box = (key, title, sub, list) => !list.length ? '' : `<details class="pack" data-pack="${key}" ${openPacks.has(key) ? 'open' : ''}><summary><b>${title}</b> <span>${list.length} recherches · ${list.flat().length} sites${issues(list) ? ` · ⚠️ ${issues(list)} à débloquer` : ''}</span><small>${sub}</small></summary><div class="plist">${list.map(line).join('')}</div></details>`;
   el.innerHTML = `<h2 class="sec">🔔 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche à toi. Crée-en une dans « + Nouvelle recherche ».</div>')
     + box('pep', '💎 Pack Pépites', 'Alerte seulement sur une vraie bonne affaire, vendeur vérifié.', pep)
+    + box('car', '🚗 Voitures ≤ 2 000 €', 'Leboncoin France entière · essence 2005+ · < 200 000 km · alerte seulement si la voiture vaut au moins 500 € de plus après frais, annonce lue (pas de panne, pas de marchand).', car)
     + box('rep', '🔧 Pack À réparer', 'Consoles et PC en panne, panne connue et réparable, marge après réparation.', rep);
   el.querySelectorAll('details.pack').forEach((d) => d.addEventListener('toggle', () => { d.open ? openPacks.add(d.dataset.pack) : openPacks.delete(d.dataset.pack); }));
 }

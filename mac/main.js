@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const SITE = 'https://mounirzayn.github.io/ping/';
 const { spawn, execFile } = require('child_process');
 const os = require('os');
-const { refFor, diagnose } = require('./refs.js');
+const { refFor, diagnose, carCote } = require('./refs.js');
 let BUILD = {}; try { BUILD = require('./build-info.json'); } catch {}
 const NTFY = process.env.PING_NTFY || 'https://ntfy.sh/';
 const PART = 'persist:ping';
@@ -179,6 +179,18 @@ function load() {
       if (w.status === 'blocked') { w.status = ''; w.blockedNotified = false; }
     });
     state.v20 = true;
+  }
+  if (!state.v21) { // 🚗 Voitures ≤ 2 000 € : France entière, essence, 2005+, < 200 000 km, alerte seulement sur une vraie bonne affaire
+    const M = [['Twingo', 'twingo'], ['Clio', 'clio'], ['C1', 'c1'], ['107', '107'], ['Aygo', 'aygo'], ['Yaris', 'yaris'], ['207', '207'], ['Picanto', 'picanto'],
+      ['Fiesta', 'fiesta'], ['Corsa', 'corsa'], ['Polo', 'polo'], ['Sandero', 'sandero'], ['C3', 'c3'], ['Panda', 'panda'], ['i10', 'i10']];
+    for (const [name, q] of M) {
+      if (state.watches.some((w) => w.name === '🚗 ' + name)) continue;
+      state.watches.push({ group: crypto.randomUUID(), id: crypto.randomUUID(), name: '🚗 ' + name, site: 'Leboncoin', cat: 'voitures', min: '800', max: '2000', include: q,
+        exclude: 'non roulant, pour pièces, épave, accidentée, export, marchand, enchères, joint de culasse, moteur hs, boîte hs, sans ct, diesel',
+        url: `https://www.leboncoin.fr/recherche?category=2&text=${encodeURIComponent(q)}&price=800-2000&mileage=min-200000&regdate=2005-max&fuel=1&sort=time&order=desc`,
+        interval: 240, strict: true, minDeal: 25, car: true, active: true, seen: [], primed: false, count: 0, status: 'pending' });
+    }
+    state.v21 = true;
   }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
@@ -354,7 +366,10 @@ function extractListings() {
     if (site.includes('.') && !img && !priceRe.test(cardText)) continue; // lien de filtre, pas une annonce
     const price = parsePrice(attrTitle) ?? parsePrice(imgAlt) ?? parsePrice(cardText);
     const url = known(a.href) ? a.href.split('?')[0].split('#')[0] : a.href.split('#')[0];
-    out.set(id, { id, site, url, title: title.slice(0, 140), price, img });
+    // Voitures : année et kilométrage affichés sur la carte (Leboncoin : « Année 2011 · Kilométrage 106000 km »)
+    const yr = (cardText.match(/Ann[ée]e\s*[:|\n]?\s*\"?((?:19|20)\d{2})/i) || [])[1];
+    const kmm = (cardText.match(/Kilom[ée]trage\s*[:|\n]?\s*\"?([\d\s\u202f\u00a0]{2,9})\s*km/i) || cardText.match(/\b(\d{2,3}[\s\u202f\u00a0.]?\d{3})\s*km\b/i) || [])[1];
+    out.set(id, { id, site, url, title: title.slice(0, 140), price, img, year: yr ? +yr : undefined, km: kmm ? +kmm.replace(/\D/g, '') : undefined });
   }
   const head = (document.title + ' ' + (document.body ? document.body.innerText.slice(0, 600) : '')).toLowerCase();
   const blocked = /captcha|datadome|verify you are human|vous êtes un robot|accès temporairement restreint|log in to continue|connecte-toi pour|se connecter à facebook|pardon our interruption|checking your browser|access denied|accès refusé|robot check|êtes-vous un humain|vérification de sécurité|security check|unusual traffic/.test(head);
@@ -519,7 +534,11 @@ function liveCote(w, title) {
 // Ce que tu peux espérer gagner : revente à la cote, moins ~8 % (négociation, frais), moins le prix d'achat
 // Cote finale : la cote de RÉFÉRENCE du modèle (refs.js) d'abord. Les ventes relevées ne servent qu'à l'affiner
 // quand elles sont nombreuses et cohérentes. Sans modèle identifié : cote indicative seulement, jamais de Pépite.
-function coteForItem(w, title) {
+function coteForItem(w, title, it) {
+  if (w.cat === 'voitures') { // voitures : cote par modèle + année + kilométrage
+    const cc = it && carCote(title, it.year, it.km);
+    return cc ? { med: cc.p, n: 0, src: 'ref', fiable: true, label: cc.label, car: true } : null;
+  }
   const ref = refFor(title, w.cat);
   const live = liveCote(w, title);
   if (!ref) return live ? { ...live, fiable: false, src: live.src } : null; // pas de modèle reconnu : à titre indicatif
@@ -532,6 +551,13 @@ function coteForItem(w, title) {
 const buyCost = (price, site) => (/vinted/i.test(site || '') ? price * 1.05 + 0.7 + 5 : price);
 function verdictOf(price, c, site) {
   if (!c || price == null || c.src !== 'ref') return null;
+  if (c.car) { // voiture : carte grise, vidange, petites réparations ≈ 350 € ; il faut au moins 500 € de marge
+    const marge = Math.round(c.med * 0.95 - price - 350);
+    if (price < c.med * 0.4) return { v: 'arnaque', marge, txt: `⚠️ TROP BAS pour une ${c.label} : arnaque probable ou grosse panne cachée` };
+    if (price <= c.med * 0.75 && marge >= 500) return { v: 'top', marge, txt: `✅ BONNE AFFAIRE : ${c.label} revendue ~${c.med} €, marge ~+${marge} € (frais ~350 € déduits)` };
+    if (marge >= 250) return { v: 'ok', marge, txt: `🟡 Correct : marge ~+${marge} € après frais, négocie` };
+    return { v: 'cher', marge, txt: `❌ Pas une affaire : ${c.label} vaut ~${c.med} €` };
+  }
   const marge = Math.round(c.med * 0.92 - buyCost(price, site));
   // Trop beau pour être vrai : les iPhone / Apple / montres très bas sont presque toujours bloqués ou des arnaques
   const floor = /iphone|ipad|macbook|apple watch|airpods|samsung|pixel/i.test(c.label || '') ? 0.65 : 0.55;
@@ -543,7 +569,7 @@ function verdictOf(price, c, site) {
 const marginOf = (price, c) => (c && price != null ? Math.round(c.med * 0.92 - price) : null);
 // Mode Pépites : seulement les annonces au moins X % sous leur cote, et seulement si la cote est fiable
 // au-delà de -55 % c'est presque toujours une arnaque, une pièce ou un objet en panne : écarté
-const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
+const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (c && c.car) return !!(v && v.v === 'top'); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
 
 // ---------- Vérification des Pépites : lecture de la description ----------
 // Le titre ne dit pas tout (RAM, carte graphique, défauts…). Pour chaque Pépite candidate, Ping ouvre l'annonce,
@@ -606,7 +632,7 @@ function trustOf(desc, title) {
 async function verifyRepair(w, hits) {
   const ok = [];
   for (const it of hits.slice(0, 4)) {
-    const c = coteForItem(w, it.title);
+    const c = coteForItem(w, it.title, it);
     if (!c || c.src !== 'ref' || c.vague) continue;
     const desc = await readDescription(it.url, 'repair:' + w.id) || '';
     const tr = trustOf(desc, it.title);
@@ -630,11 +656,12 @@ async function verifyPepites(w, hits) {
     const desc = await readDescription(it.url, 'detail:' + w.id);
     if (!desc) continue; // page illisible : pas de Pépite sans avoir lu l'annonce
     if (DESC_BAD.test(desc)) continue; // objet en panne, bloqué, pour pièces…
+    if (w.cat === 'voitures' && CAR_BAD.test(it.title + ' ' + desc)) continue;
     const tr = trustOf(desc, it.title);
     if (tr.risk) continue; // faux compte probable ou paiement hors plateforme : jamais une Pépite
     it.hint = tr.hint;
     const specs = [...new Set(SPEC_RX.flatMap((rx) => desc.match(rx) || []).map((x) => x.trim().toLowerCase().replace(/(\d)\s+(go|gb|to|tb)\b/, '$1$2')))].slice(0, 6); // « 8 go » → « 8go » (capacité)
-    const c = coteForItem(w, it.title + ' ' + specs.join(' '));
+    const c = coteForItem(w, it.title + ' ' + specs.join(' '), it);
     if (!dealOk(w, it, c)) continue; // avec les vraies caractéristiques, ce n'est plus une affaire
     it.specs = specs.join(' · ');
     it.verified = true;
@@ -646,7 +673,9 @@ async function verifyPepites(w, hits) {
 
 // Alertes normales sur l'électronique : on ouvre l'annonce (3 max par passage) pour écarter
 // les objets en panne / bloqués / pour pièces que le titre ne dit pas, et afficher la config (CPU, carte graphique, RAM…)
-const DETAIL_CATS = new Set(['informatique', 'consoles', 'telephones', 'montres', 'image_son']);
+const DETAIL_CATS = new Set(['informatique', 'consoles', 'telephones', 'montres', 'image_son', 'voitures']);
+// Voiture : ce qui coûte cher ou rend la revente impossible
+const CAR_BAD = /non roulant|ne d[ée]marre|moteur (?:hs|cass|mort|[àa] refaire)|bo[iî]te (?:hs|cass|[àa] refaire)|bruit (?:de )?bo[iî]te|joint de culasse|pour pi[eè]ces|accident[ée]|[ée]pave|sans ct|contre.?visite|ct (?:refus|n[ée]gatif|[àa] refaire)|courroie cass|export|uniquement (?:aux |[àa] )?(?:pro|marchand|professionnel)|vente (?:aux )?(?:ench[eè]res|marchand)|mise [àa] prix|surchauffe|fum[ée]e blanche|embrayage (?:hs|mort|cass|patine)|vol[ée]e?\b|probl[eè]me (?:moteur|[ée]lectrique|de bo[iî]te)|voyant moteur|carte grise (?:perdue|absente)|sans carte grise|gag[ée]e?|non gag[ée] (?:non|pas)|traverse|ch[aâ]ssis|airbag|broute|[àa] l.arr[eê]t depuis/i;
 async function checkDetails(w, hits) {
   const out = [];
   const max = w.site === 'Marketplace' ? 5 : 3;
@@ -654,6 +683,7 @@ async function checkDetails(w, hits) {
   for (const it of hits.slice(0, max)) {
     const desc = await readDescription(it.url, 'detail:' + w.id);
     if (desc && DESC_BAD.test(desc)) continue;
+    if (desc && w.cat === 'voitures' && CAR_BAD.test(it.title + ' ' + desc)) continue;
     if (desc) { const tr = trustOf(desc, it.title); it.risk = tr.risk; it.hint = tr.hint; }
     if (desc) { const specs = [...new Set(SPEC_RX.flatMap((rx) => desc.match(rx) || []).map((x) => x.trim().toLowerCase().replace(/(\d)\s+(go|gb|to|tb)\b/, '$1$2')))].slice(0, 6); if (specs.length) it.specs = specs.join(' · '); }
     out.unshift(it);
@@ -808,7 +838,7 @@ async function check(id, manual = false) {
   }
   result.items.forEach((it) => seen.add(it.id));
   w.seen = [...seen].slice(-MAX_SEEN);
-  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title); return matches(w, it) && (w.repair ? !!c : !belowCote(w, it, c) && dealOk(w, it, c)); }) : [];
+  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title, it); return matches(w, it) && (w.repair ? !!c : !belowCote(w, it, c) && dealOk(w, it, c)); }) : [];
   if (w.repair && hits.length) hits = await verifyRepair(w, hits); // mode À réparer : on lit la panne, on chiffre la réparation
   else if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
   else if (hits.length && (DETAIL_CATS.has(w.cat) || w.site === 'Marketplace')) hits = await checkDetails(w, hits);
@@ -821,7 +851,7 @@ async function check(id, manual = false) {
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 
-  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : '')); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
+  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : ''), h); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
   state.hits = keepFavs([...stamped, ...state.hits]);
   state.unread += stamped.length;
   save();
@@ -1042,7 +1072,7 @@ async function doAction(type, p, fromWeb = false) {
       const list = (Array.isArray(p) ? p : []).filter((w) => w && ALLOWED_URL.test(w.url || '')).slice(0, 8).map((w) => ({
         group: String(w.group || '').slice(0, 64) || undefined, name: String(w.name || 'Ping').slice(0, 60), site: String(w.site || '').slice(0, 20), cat: String(w.cat || 'tout'),
         url: w.url, min: w.min ?? '', max: w.max ?? '', include: String(w.include || ''), exclude: String(w.exclude || '').slice(0, 300),
-        interval: Math.max(MIN_INTERVAL, +w.interval || 60), strict: !!w.strict, minDeal: Math.max(0, Math.min(80, +w.minDeal || 0)), city: String(w.city || '').slice(0, 60), repair: !!w.repair,
+        interval: Math.max(MIN_INTERVAL, +w.interval || 60), strict: !!w.strict, minDeal: Math.max(0, Math.min(80, +w.minDeal || 0)), city: String(w.city || '').slice(0, 60), repair: !!w.repair, car: !!w.car,
         id: crypto.randomUUID(), seen: [], primed: false, count: 0, status: 'pending', active: true,
       }));
       state.watches.push(...list); save(); scheduleAll(); break;

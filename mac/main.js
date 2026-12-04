@@ -935,6 +935,8 @@ function isAccessory(title, keywords) {
 }
 // Arnaque « vendu en photo » : l'annonce montre une PS5 (ou autre) mais on n'achète qu'une photo de l'objet
 const PHOTO_SCAM = /\b(?:uniquement|seulement|juste|que|simplement)\s+(?:en\s+|une\s+|la\s+|le\s+)?(?:photo|image|impression|fichier)s?\b|\b(?:photo|image)s?\s+(?:uniquement|seulement|num[ée]rique|imprim[ée]e?|[àa]\s+imprimer|haute\s+r[ée]solution|hd)\b|\bvends?\s+(?:une\s+|la\s+)?(?:photo|image)\b|\bc.?est\s+(?:une|la|juste\s+une)\s+(?:photo|image)\b|\b(?:photo|image)s?\s+(?:de\s+|d.)(?:la\s+|une\s+|l.)?[a-z0-9]+(?:\s+[a-z0-9]+)?\s+(?:uniquement|seulement)\b|\bpas\s+(?:la|de)\s+(?:console|ps5|xbox|switch|vraie)\b|\bnft\b/i;
+const GAME_RX = /\b(?:mario|zelda|pokemon|metroid|dead or alive|xenoblade|fire emblem|kirby|splatoon|animal crossing|smash|donkey kong|sonic|fifa|fc ?2\d|minecraft|luigi|yoshi|bayonetta|persona|final fantasy|monster hunter|collector|steelbook|edition limitee|gta|call of duty|spiderman|spider man|god of war|horizon|gran turismo|the last of us|hogwarts|elden ring|assassin|just dance|lego \w+|crash|spyro|rayman|cartouche|jeu|jeux)\b/;
+const CONSOLE_WORD = /\b(?:console|consoles|pack|bundle|avec|plus|manettes?|joy ?cons?|dock|complete|complet|v1|v2|oled|lite|carton|boite d origine|\+)\b|\+/;
 function matches(w, it) {
   if (PHOTO_SCAM.test(it.title || '') || FB_BAIT.test(it.title || '')) return false;
   if (w.min !== '' && w.min != null && it.price != null && it.price < +w.min) return false;
@@ -949,6 +951,8 @@ function matches(w, it) {
   // objet seul : on écarte aussi les objets en panne ou bloqués (iCloud, écran fissuré…), où qu'apparaisse le mot
   if (w.strict && !w.repair && / (icloud|bloque|bloquee|verrouille|fissure|fissuree|casse|cassee|panne|hs|defectueux|defectueuse|pour pieces|a reparer) /.test(' ' + words(it.title).join(' ') + ' ')) return false;
   if (w.strict && it.price != null && it.price <= 1) return false; // prix symbolique (échange, recherche)
+  // Consoles : un titre « Nintendo Switch Metroid Dread » est un jeu, pas une console (sauf s'il parle de console, pack, manette…)
+  if (w.strict && w.cat === 'consoles' && GAME_RX.test(norm(it.title)) && !CONSOLE_WORD.test(norm(it.title))) return false;
   // Prix plancher : une console (ou tout objet cherché) vendue à moins du quart du budget max, c'est presque toujours
   // un jeu, une boîte vide ou un accessoire. Ex. budget 300 € : on ignore ce qui est sous 75 €.
   if (w.strict && (w.min === '' || w.min == null) && +w.max > 0 && it.price != null && it.price < +w.max * 0.25) return false;

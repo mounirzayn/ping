@@ -766,6 +766,16 @@ async function check(id, manual = false) {
       const bw = getWorker(id, w.url, part);
       await Promise.race([bw.loadURL(w.url).catch(() => {}), sleep(30000)]);
       await sleep(2500 + Math.random() * 1500);
+      // Leboncoin : session expirée → chaque page part sur /oauth2callback?error=login_required et Ping lisait 0 annonce.
+      // On efface les cookies de connexion périmés (on garde l'anti-robot et le consentement) puis on recharge.
+      if (/leboncoin\.fr\/oauth2callback/.test(bw.webContents.getURL())) {
+        try {
+          const ses = bw.webContents.session; const ck = await ses.cookies.get({ domain: 'leboncoin.fr' });
+          for (const c of ck) if (!/datadome|didomi|euconsent|consent/i.test(c.name)) await ses.cookies.remove(`https://${c.domain.replace(/^\./, '')}${c.path || '/'}`, c.name).catch(() => {});
+        } catch {}
+        await Promise.race([bw.loadURL(w.url).catch(() => {}), sleep(30000)]);
+        await sleep(3500);
+      }
       // petit défilement pour charger les vignettes paresseuses
       for (const y of [700, 1400, 2100]) {
         await withTimeout(bw.webContents.executeJavaScript(`window.scrollTo(0, ${y}); true`).catch(() => {}), 5000);

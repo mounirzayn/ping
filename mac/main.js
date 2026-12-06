@@ -205,7 +205,7 @@ function save() {
   broadcast();
   maybePushState();
 }
-const publicState = () => ({ ...state, sold: undefined, fbDup: undefined, onBattery: onBattery(), ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, px, recent, ...w }) => w) });
+const publicState = () => ({ ...state, sold: undefined, fbDup: undefined, onBattery: onBattery(), ecoLevel: ecoLevel(), battPct, ntfyToken: undefined, hasNtfyToken: !!state.ntfyToken, usage: usageNow(), ntfyBlocked: ntfyBlocked(), siteUrl: SITE, version: BUILD.tag || 'dev', cotes: groupCotes(), watches: state.watches.map(({ seen, cote, px, recent, ...w }) => w) });
 function broadcast() {
   BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('state', publicState()); });
   updateBadge();
@@ -221,8 +221,8 @@ function updateBadge() {
 // File de vérification : 2 recherches en parallèle, chacune limitée dans le temps,
 // pour qu'une page qui ne répond plus ne bloque jamais les autres.
 const CHECK_TIMEOUT = 75000;
-// 3 pages en même temps sur secteur, 2 sur batterie
-const maxParallel = () => (onBattery() ? 2 : 3);
+// 3 pages en même temps sur secteur, 1 seule sur batterie
+const maxParallel = () => (onBattery() ? 1 : 3);
 const queue = []; const busy = new Set(); let running = 0;
 function enqueue(fn, id) {
   if (id && (busy.has(id) || queue.some((q) => q.id === id))) return; // déjà prévue
@@ -274,10 +274,21 @@ function schedule(id, delay) {
   clearTimeout(timers.get(id));
   timers.set(id, setTimeout(() => { timers.delete(id); enqueue(() => check(id), id); }, delay));
 }
-// Économie de batterie : sur batterie (sans chargeur), Ping espace ses passages (x3) pour tenir bien plus longtemps
+// Économie de batterie : sur batterie (sans chargeur), Ping ralentit fortement pour tenir bien plus longtemps.
+// Niveau 1 (sur batterie) : tes recherches x3, Pépites x6, une seule page à la fois, pas de cote ni de mise à jour.
+// Niveau 2 (batterie à 20 % ou moins, ou mode Économie d'énergie du Mac) : tes recherches x6, Pépites quasi en pause (x20).
 const onBattery = () => state.ecoBattery !== false && (() => { try { return powerMonitor.isOnBatteryPower(); } catch { return false; } })();
+let battPct = null, lowPowerMode = false;
+function refreshBattery() {
+  if (!IS_MAC) return;
+  execFile('pmset', ['-g', 'batt'], (e, out) => { const m = !e && String(out).match(/(\d{1,3})%/); battPct = m ? +m[1] : null; });
+  execFile('pmset', ['-g'], (e, out) => { lowPowerMode = !e && /lowpowermode\s+1/.test(String(out)); });
+}
+const ecoLevel = () => (!onBattery() ? 0 : (lowPowerMode || (battPct != null && battPct <= 20)) ? 2 : 1);
 function scheduleNext(w, factor = 1) {
-  const base = Math.max(MIN_INTERVAL, w.interval || 60) * factor * (onBattery() && w.minDeal ? 2 : 1);
+  const lvl = ecoLevel();
+  const eco = lvl === 0 ? 1 : w.minDeal ? (lvl === 2 ? 20 : 6) : (lvl === 2 ? 6 : 3);
+  const base = Math.max(MIN_INTERVAL, w.interval || 60) * factor * eco;
   schedule(w.id, base * (0.8 + Math.random() * 0.4) * 1000); // rythme irrégulier, plus humain
 }
 
@@ -820,8 +831,9 @@ async function check(id, manual = false) {
   }
 
   w.status = 'ok'; w.statusMsg = ''; w.blockedNotified = false;
-  if (!w.cote || Date.now() - w.cote.at > COTE_EVERY) enqueue(() => checkCote(w.id), 'cote:' + w.id);
-  if (w.cat !== 'voitures') { const g = w.group || w.id; const sd = (state.sold || {})[g]; if (!sd || Date.now() - sd.at > SOLD_EVERY) enqueue(() => checkSold(g), 'sold:' + g); }
+  // Sur batterie : la cote n'est relevée que si elle manque, son rafraîchissement attend le chargeur
+  if (!w.cote || (!onBattery() && Date.now() - w.cote.at > COTE_EVERY)) enqueue(() => checkCote(w.id), 'cote:' + w.id);
+  if (w.cat !== 'voitures') { const g = w.group || w.id; const sd = (state.sold || {})[g]; if (!sd || (!onBattery() && Date.now() - sd.at > SOLD_EVERY)) enqueue(() => checkSold(g), 'sold:' + g); }
   const seen = new Set(w.seen || []);
   // Boutiques neuves (Joybuy) : une baisse de prix d'au moins 10 % sur un produit déjà vu compte comme nouveauté (vente flash)
   const px = w.px || {}; const drops = [];
@@ -1160,7 +1172,7 @@ function rewriteUrl(url, q, min, max) {
 // ---------- Mise à jour automatique (depuis les versions publiées sur GitHub) ----------
 const RELEASES = 'https://api.github.com/repos/mounirzayn/ping/releases/latest';
 async function checkUpdate() {
-  if (!BUILD.tag) return;
+  if (!BUILD.tag || onBattery()) return; // mise à jour : seulement sur secteur
   try {
     const j = await (await fetch(RELEASES, { headers: { 'User-Agent': 'Ping', Accept: 'application/vnd.github+json' } })).json();
     if (j.tag_name && j.tag_name > BUILD.tag) {
@@ -1321,7 +1333,8 @@ app.whenReady().then(() => {
   scheduleAll();
   listenCmds();
   setupLightPages();
-  powerMonitor.on('on-battery', () => { pushState(); broadcast(); }); powerMonitor.on('on-ac', () => { scheduleAll(); broadcast(); });
+  refreshBattery(); setInterval(() => { if (onBattery()) { refreshBattery(); broadcast(); } }, 2 * 60000);
+  powerMonitor.on('on-battery', () => { refreshBattery(); pushState(); broadcast(); }); powerMonitor.on('on-ac', () => { scheduleAll(); broadcast(); });
   cleanOldHits(); setInterval(cleanOldHits, 5 * 60000);
   setTimeout(refreshUsage, 5000); setInterval(refreshUsage, 10 * 60000);
   setTimeout(pushState, 8000);

@@ -281,7 +281,7 @@ function render(s) {
   if (!S.watches.length) { dot.className = 'dot'; txt.textContent = 'Aucune recherche'; }
   else if (!active.length) { dot.className = 'dot'; txt.textContent = 'En pause'; }
   else if (blocked) { dot.className = 'dot blocked'; txt.textContent = `${blocked} site(s) demandent une vérification`; }
-  else if (S.onBattery) { dot.className = 'dot ok'; txt.textContent = `Surveillance active · mode batterie (passages espacés) · ${active.length} site(s)`; }
+  else if (S.onBattery) { dot.className = 'dot ok'; txt.textContent = S.ecoLevel === 2 ? `Surveillance active · batterie faible${S.battPct != null ? ' (' + S.battPct + ' %)' : ''} : économie maximale, Pépites presque en pause · ${active.length} site(s)` : `Surveillance active · mode batterie (passages espacés)${S.battPct != null ? ' · ' + S.battPct + ' %' : ''} · ${active.length} site(s)`; }
   else if (S.ntfyBlocked) { dot.className = 'dot blocked'; txt.textContent = 'Surveillance active · envoi au téléphone en pause (limite du jour)'; }
   else { dot.className = 'dot ok'; txt.textContent = `Surveillance active · ${active.length} site(s)`; }
   const ub = $('#unreadBadge'); ub.hidden = !S.unread; ub.textContent = S.unread;

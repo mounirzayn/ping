@@ -93,14 +93,14 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px}
 .seg{display:inline-flex;background:#151924;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}.seg button{border:0;background:transparent;color:var(--mut);padding:7px 12px;border-radius:9px;font-weight:700}.seg button.on{background:var(--acc);color:#04130a}.seg button[data-mode=pepites].on{background:#7fd4ff;color:#04121a}
 .sec{grid-column:1/-1;margin:6px 0 -4px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.sec.pep{color:#7fd4ff;margin-top:18px}
 </style>
+<link rel="stylesheet" href="ui-shared.css">
 </head>
 <body>
 <header>
   <div class="brand"><img src="assets/icon.png" alt="">Ping</div>
   <nav class="tabs">
-    <button data-v="feed" class="on">Annonces<span class="badge" id="unreadBadge" hidden></span></button>
-    <button data-v="pings">Mes recherches</button>
-    <button data-v="new">+ Nouvelle recherche</button>
+    <button data-v="feed" class="on">Propositions<span class="badge" id="unreadBadge" hidden></span></button>
+    <button data-v="pings">Recherches</button>
     <button data-v="settings">Réglages</button>
   </nav>
   <div class="status"><span class="dot" id="globalDot"></span><span id="globalTxt"></span></div>
@@ -114,17 +114,17 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px}
   <!-- ANNONCES -->
   <section class="view on" id="v-feed">
     <div class="head">
-      <div><h1>Nouvelles annonces</h1><p>Les plus récentes en premier. Chaque annonce s'efface toute seule au bout d'1 h, sauf celles que tu mets en favori ☆.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><div class="seg" id="feedSeg"><button data-mode="alertes" class="on">🔔 Alertes</button><button data-mode="pepites">💎 Pépites</button><button data-mode="reparer">🔧 À réparer</button><button data-mode="favoris">★ Favoris</button></div><button id="btnClear">Tout marquer comme vu</button><button id="btnClearAll">Effacer toutes les annonces</button></div>
+      <div><h1>Propositions</h1><p>Les meilleures en haut, notées sur 100. Touche ☆ pour garder une proposition, ✕ pour l'écarter. Le reste s'efface tout seul au bout d'1 h.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button id="btnClear">Tout marquer comme vu</button><button id="btnClearAll">Tout effacer (sauf favoris)</button></div>
     </div>
-    <div class="feed" id="feed"></div>
+    <div id="feed"></div>
   </section>
 
   <!-- RECHERCHES -->
   <section class="view" id="v-pings">
     <div class="head">
-      <div><h1>Mes recherches</h1><p>Chaque recherche est surveillée sur les sites choisis. Pastille verte = tout va bien.</p></div>
-      <button id="btnPause">Tout mettre en pause</button>
+      <div><h1>Recherches</h1><p>Tes recherches à toi en haut, puis les thèmes que Ping surveille pour toi (High-tech, Voitures, À réparer). Pastille verte = tout va bien.</p></div>
+      <div style="display:flex;gap:8px"><button id="btnNew" style="background:var(--acc);color:#04120a;border:0;font-weight:800">+ Nouvelle recherche</button><button id="btnPause">Tout mettre en pause</button></div>
     </div>
     <div class="groups" id="groups"></div>
   </section>
@@ -220,6 +220,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:12.5px}
 </main>
 <div class="toast" id="toast"></div>
 <script src="catalog.js"></script>
+<script src="ui-shared.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

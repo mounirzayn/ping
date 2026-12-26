@@ -15,6 +15,7 @@ function go(v) {
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => go(b.dataset.v)));
+$('#btnNew') && ($('#btnNew').onclick = () => go('new'));
 
 // ---------- Construction des URL de recherche ----------
 // ---------- Formulaire : la catégorie décide des sites proposés ----------
@@ -81,41 +82,15 @@ function coteBadge(price, cote, h = {}) {
 // ---------- Annonces ----------
 let feedMode = 'alertes';
 const isPep = (h) => h.pepite || !!(S.watches.find((w) => w.id === h.watchId) || {}).minDeal;
+// ---------- Propositions (affichage commun ordinateur / téléphone : ui-shared.js) ----------
+const feedState = { filter: 'tout', sort: 'score' };
+const themeOfW = (w) => (!w ? 'perso' : w.car || (w.cat === 'voitures' && w.minDeal) ? 'voitures' : w.repair ? 'reparer' : w.minDeal ? 'hightech' : 'perso');
 function renderFeed() {
   const el = $('#feed');
-  if (!S.hits.length) {
-    const any = S.watches.length;
-    el.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${any ? 'Aucune nouvelle annonce pour le moment' : 'Aucune recherche en cours'}</b>${any ? 'Ping a mémorisé les annonces déjà en ligne. Tu seras prévenu dès qu\'une nouvelle sort.' : 'Crée ta première recherche dans « + Nouvelle recherche ».'}</div>`;
-    return;
-  }
-  const unreadIds = new Set(S.hits.slice(0, S.unread).map((h) => h.id));
-  const isRep = (h) => h.verdict === 'repair';
-  const by = { alertes: S.hits.filter((h) => !isPep(h) && !isRep(h)), pepites: S.hits.filter((h) => isPep(h) && !isRep(h)), reparer: S.hits.filter(isRep), favoris: S.hits.filter((h) => h.fav) };
-  const lbl = { alertes: '🔔 Alertes', pepites: '💎 Pépites', reparer: '🔧 À réparer', favoris: '★ Favoris' };
-  document.querySelectorAll('#feedSeg button').forEach((b) => {
-    const m = b.dataset.mode, nNew = by[m].filter((h) => unreadIds.has(h.id)).length;
-    b.textContent = `${lbl[m]} (${by[m].length})${m !== 'favoris' && nNew ? ' • ' + nNew + ' new' : ''}`; b.classList.toggle('on', m === feedMode);
-  });
-  const list = by[feedMode];
-  if (!list.length) {
-    const msg = { alertes: ['Aucune alerte pour le moment', 'Les annonces de tes recherches normales arrivent ici.'], pepites: ['Aucune pépite pour le moment', 'Les vraies bonnes affaires (au moins 28 % sous la cote du modèle, 50 € de marge après frais) arrivent ici, après vérification de la description. Il en tombe moins, mais elles valent le coup.'], reparer: ['Rien à réparer pour le moment', 'Les consoles et ordinateurs en panne dont la panne est connue et réparable arrivent ici, avec le coût de la réparation et ta marge. Une panne non précisée ou non réparable (carte mère, liquide, compte bloqué) est écartée.'], favoris: ['Aucun favori', 'Clique sur l’étoile ☆ d’une annonce pour la garder : elle ne s’effacera pas au bout d’1 h.'] }[feedMode];
-    el.innerHTML = `<div class="empty" style="grid-column:1/-1"><b>${msg[0]}</b>${msg[1]}</div>`; return;
-  }
-  // Sections par verdict, meilleure marge d'abord
-  const SECS = [
-    ['top', '✅ Bonnes affaires', 'Nettement sous la cote, marge réelle après frais.'],
-    ['ok', '🟡 Prix corrects', 'Un peu sous la cote : petite marge, à négocier.'],
-    ['cher', '❌ Pas des affaires', 'Au prix du marché ou au-dessus.'],
-    ['arnaque', '⚠️ Arnaques probables', 'Beaucoup trop bas pour être vrai : photo, bloqué, copie, faux vendeur.'],
-    ['repair', '🔧 Réparables', 'Panne connue, réparation chiffrée, marge après réparation.'],
-    ['', '❔ Modèle non reconnu', 'Ping n’a pas de cote sûre pour ce modèle : juge toi-même.'],
-  ];
-  const shown = list.slice(0, 200);
-  el.innerHTML = SECS.map(([v, title, sub]) => {
-    const items = shown.filter((h) => (h.verdict || '') === v).sort((a, b) => (b.marge ?? -1e9) - (a.marge ?? -1e9) || b.at - a.at);
-    if (!items.length) return '';
-    return `<div class="sec" style="grid-column:1/-1"><b>${title} <span>(${items.length})</span></b><small>${sub}</small></div>` + items.map((h) => card(h, unreadIds)).join('');
-  }).join('');
+  const hits = S.hits.map((h) => (h.theme ? h : { ...h, theme: themeOfW(S.watches.find((w) => w.id === h.watchId)) }));
+  const newIds = new Set(S.hits.slice(0, S.unread).map((h) => h.id));
+  if (!S.watches.length && !hits.length) { el.innerHTML = `<div class="pempty"><b>Aucune recherche en cours</b><span>Va dans « Recherches » pour en créer une, ou active un thème.</span></div>`; return; }
+  PingUI.render(el, hits, feedState, { newIds, info: true, extra: (h) => (openInfo.has(h.id) ? infoPanel(h) : '') });
 }
 const CHECKS = {
   telephones: ['Demande une photo de Réglages > Général > Informations (modèle, stockage)', 'État de la batterie (Réglages > Batterie) : 85 % ou plus', 'Compte iCloud / Google déconnecté devant toi, sinon le téléphone est bloqué', 'Facture ou boîte avec le même numéro IMEI'],
@@ -167,6 +142,8 @@ function card(h, unreadIds) {
     </div>`;
 }
 $('#feed').onclick = (e) => {
+  const pf = e.target.closest('[data-pf]'); if (pf) { feedState.filter = pf.dataset.pf; renderFeed(); return; }
+  const ps = e.target.closest('[data-ps]'); if (ps) { feedState.sort = ps.dataset.ps; renderFeed(); return; }
   const i = e.target.closest('[data-info]');
   if (i) { e.stopPropagation(); const id = i.dataset.info; openInfo.has(id) ? openInfo.delete(id) : openInfo.add(id); renderFeed(); return; }
   if (e.target.closest('.infos')) return;
@@ -174,10 +151,8 @@ $('#feed').onclick = (e) => {
   if (f) { e.stopPropagation(); act('toggleFav', f.dataset.fav); return; }
   const d = e.target.closest('[data-del]');
   if (d) { e.stopPropagation(); act('deleteHit', d.dataset.del); return; }
-  const b = e.target.closest('[data-ext]');
-  const card = e.target.closest('.hit');
-  const url = b ? b.dataset.ext : card ? card.querySelector('[data-ext]').dataset.ext : null;
-  if (url) act('openExternal', url);
+  const u = e.target.closest('[data-url]');
+  if (u) { act('openExternal', u.dataset.url); return; }
 };
 
 // ---------- Recherches (groupées par recherche, une ligne par site) ----------
@@ -223,11 +198,11 @@ function renderGroups() {
   const all = [...groups.values()];
   const car = all.filter((ws) => ws[0].car), rep = all.filter((ws) => ws[0].repair), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair && !ws[0].car), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair && !ws[0].car);
   const issues = (list) => list.flat().filter((w) => w.active && w.status === 'blocked').length;
-  const box = (key, title, sub, list) => !list.length ? '' : `<details class="pack" data-pack="${key}" ${openPacks.has(key) ? 'open' : ''}><summary><b>${title}</b> <span>${list.length} recherches · ${list.flat().length} sites${issues(list) ? ` · ⚠️ ${issues(list)} à débloquer` : ''}</span><small>${sub}</small></summary><div class="plist">${list.map(line).join('')}</div></details>`;
-  el.innerHTML = `<h2 class="sec">🔔 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche à toi. Crée-en une dans « + Nouvelle recherche ».</div>')
-    + box('pep', '💎 Pack Pépites', 'Alerte seulement sur une vraie bonne affaire, vendeur vérifié.', pep)
-    + box('car', '🚗 Voitures ≤ 2 000 €', 'Leboncoin France entière · essence 2005+ · < 200 000 km · alerte seulement si la voiture vaut au moins 500 € de plus après frais, annonce lue (pas de panne, pas de marchand).', car)
-    + box('rep', '🔧 Pack À réparer', 'Consoles et PC en panne, panne connue et réparable, marge après réparation.', rep);
+  const box = (key, title, sub, list) => !list.length ? '' : `<details class="pack" data-pack="${key}" ${openPacks.has(key) ? 'open' : ''}><summary><b>${title}</b> <span>${list.flat().filter((w) => w.active).length ? '🟢 actif' : '⏸ en pause'} · ${list.length} recherches${issues(list) ? ` · ⚠️ ${issues(list)} à débloquer` : ''}</span><button class="mini" data-gtog="${esc(list.flat().map((w) => w.id).join(','))}" style="margin-left:auto">${list.flat().some((w) => w.active) ? 'Mettre en pause' : 'Activer'}</button><small>${sub}</small></summary><div class="plist">${list.map(line).join('')}</div></details>`;
+  el.innerHTML = `<h2 class="sec">🔎 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche à toi. Crée-en une dans « + Nouvelle recherche ».</div>')
+    + box('pep', '💎 High-tech', 'Consoles, téléphones, PC, Apple… revendus avec marge, vendeur vérifié.', pep)
+    + box('car', '🚗 Voitures', 'Leboncoin France entière · essence 2005+ · < 200 000 km · alerte seulement si la voiture vaut au moins 500 € de plus après frais, annonce lue (pas de panne, pas de marchand).', car)
+    + box('rep', '🔧 À réparer', 'Consoles et PC en panne, panne connue et réparable, marge après réparation.', rep);
   el.querySelectorAll('details.pack').forEach((d) => d.addEventListener('toggle', () => { d.open ? openPacks.add(d.dataset.pack) : openPacks.delete(d.dataset.pack); }));
 }
 const openPacks = new Set();
@@ -245,7 +220,7 @@ $('#groups').onclick = async (e) => {
   const gn = e.target.closest('[data-gnow]');
   if (gn) { toast('Vérification lancée'); for (const id of gn.dataset.gnow.split(',')) act('checkNow', id); return; }
   const gt = e.target.closest('[data-gtog]');
-  if (gt) { const list = gt.dataset.gtog.split(','); const on = S.watches.some((w) => list.includes(w.id) && w.active); for (const id of list) { const w = S.watches.find((x) => x.id === id); if (w && w.active === on) await act('toggle', id); } return; }
+  if (gt) { e.preventDefault(); const list = gt.dataset.gtog.split(','); const on = S.watches.some((w) => list.includes(w.id) && w.active); for (const id of list) { const w = S.watches.find((x) => x.id === id); if (w && w.active === on) await act('toggle', id); } return; }
   const del = e.target.closest('[data-gdel]');
   if (del) {
     if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Sûr ?'; setTimeout(() => { del.dataset.sure = ''; del.textContent = '🗑'; }, 3000); return; }
@@ -314,7 +289,7 @@ const webLink = () => (S.siteUrl || '') + 'app.html#' + S.ntfyTopic;
 $('#btnWeb').onclick = () => act('openExternal', webLink());
 $('#btnWebCopy').onclick = () => { navigator.clipboard.writeText(webLink()); toast('Lien copié'); };
 $('#btnClear').onclick = () => act('clearUnread');
-document.querySelectorAll('#feedSeg button').forEach((b) => (b.onclick = () => { feedMode = b.dataset.mode; renderFeed(); }));
+
 $('#btnClearAll').onclick = (e) => {
   const b = e.currentTarget;
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer : tout effacer ?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Effacer toutes les annonces'; }, 4000); return; }

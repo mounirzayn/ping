@@ -580,7 +580,18 @@ function verdictOf(price, c, site) {
 const marginOf = (price, c) => (c && price != null ? Math.round(c.med * 0.92 - price) : null);
 // Mode Pépites : seulement les annonces au moins X % sous leur cote, et seulement si la cote est fiable
 // au-delà de -55 % c'est presque toujours une arnaque, une pièce ou un objet en panne : écarté
-const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (c && c.car) return !!(v && v.v === 'top'); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge >= 30))); };
+const themeOfWatch = (w) => (w.car || w.cat === 'voitures' && w.minDeal ? 'voitures' : w.repair ? 'reparer' : w.minDeal ? 'hightech' : 'perso');
+// Note Ping /100 : verdict + marge par rapport à la cote + confiance vendeur
+function scoreHit(h) {
+  let s = { top: 80, repair: 74, ok: 60, cher: 25, arnaque: 5 }[h.verdict] ?? 45;
+  if (h.cote && h.marge != null) s += Math.max(-10, Math.min(15, (h.marge / h.cote) * 40));
+  if (h.hint) s += 4; // vendeur pressé : négociable
+  if (h.specs) s += 2; // annonce lue, config connue
+  if (h.coteSrc === 'ref' && h.fiable === false) s -= 8; // version floue / estimation
+  if (h.risk) s = Math.min(s, 10);
+  return Math.max(0, Math.min(100, Math.round(s)));
+}
+const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (c && c.car) return !!(v && (v.v === 'top' || v.v === 'ok')); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge > 0))); };
 
 // ---------- Vérification des Pépites : lecture de la description ----------
 // Le titre ne dit pas tout (RAM, carte graphique, défauts…). Pour chaque Pépite candidate, Ping ouvre l'annonce,
@@ -874,6 +885,8 @@ async function check(id, manual = false) {
   w.count = (w.count || 0) + hits.length;
 
   const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : ''), h); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
+  // Refonte : chaque proposition reçoit un thème et une note sur 100 (identiques sur l'ordinateur et le téléphone)
+  for (const h of stamped) { h.theme = themeOfWatch(w); h.score = scoreHit(h); }
   state.hits = keepFavs([...stamped, ...state.hits]);
   state.unread += stamped.length;
   save();
@@ -885,7 +898,7 @@ async function check(id, manual = false) {
   const solo = overBudget ? [] : stamped.slice(0, state.ntfyToken ? MAX_NOTIF_PER_CYCLE : 2); // abonnement : jusqu'à 6 alertes détaillées par passage
   solo.forEach((h) => notify({
     title: `${h.verdict === 'repair' ? '🔧' : h.verdict === 'top' ? '💎' : h.verdict === 'arnaque' ? '⚠️' : '🔔'} ${h.price != null ? h.price.toLocaleString('fr-FR') + ' € · ' : ''}${w.minDeal && !w.name.startsWith('💎') ? '💎 ' : ''}${w.name}`,
-    message: `${h.title}\n${h.site}${h.specs ? ' · ' + h.specs : ''}${coteLine(h.price, h.cote, h)}${h.verdictTxt ? '\n' + h.verdictTxt : ''}`,
+    message: `${h.title}\n${h.site}${h.specs ? ' · ' + h.specs : ''}${coteLine(h.price, h.cote, h)}${h.verdictTxt ? '\n' + h.verdictTxt : ''}\n#${h.score} ${h.theme}`,
     url: h.url, img: h.img, pepite: !!w.minDeal,
   }));
   const rest = stamped.slice(solo.length);

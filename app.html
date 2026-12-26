@@ -69,6 +69,7 @@ a.link{color:var(--acc)}
 .tag{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:2px 8px;color:var(--mut);margin-left:6px}
 .st-ok{color:var(--acc)}.st-blocked{color:var(--warn)}.st-error,.st-empty{color:var(--bad)}
 </style>
+<link rel="stylesheet" href="ui-shared.css">
 </head>
 <body>
 
@@ -93,18 +94,18 @@ a.link{color:var(--acc)}
 </header>
 <main>
   <div class="view on" id="v-feed">
-    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Flux en direct</h2><button class="b" id="clearFeed" style="padding:5px 10px;font-size:12px">Tout effacer</button></div>
-    <div class="seg" id="feedSeg"><button data-mode="alertes" class="on">🔔 Alertes</button><button data-mode="pepites">💎 Pépites</button><button data-mode="favoris">★ Favoris</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Propositions</h2><button class="b" id="clearFeed" style="padding:5px 10px;font-size:12px">Tout effacer</button></div>
+    <p class="muted" style="margin:-4px 0 12px">Les meilleures en haut, notées sur 100. ☆ pour garder, ✕ pour écarter.</p>
     <div id="feed"></div>
   </div>
 
   <div class="view" id="v-pings">
-    <h2>Mes pings</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Recherches</h2><button class="b" id="goNew" style="padding:6px 12px;font-size:13px;background:var(--acc);color:#04120a;border:0;font-weight:800">+ Nouvelle</button></div>
     <div id="pings"></div>
   </div>
 
   <div class="view" id="v-new">
-    <h2>Nouveau ping</h2>
+    <h2>Nouvelle recherche</h2>
     <form class="card" id="newForm">
       <label>Nom<input id="fName" placeholder="PS5 pas chère"></label>
       <label>Catégorie<select id="fCat"></select></label>
@@ -155,15 +156,15 @@ a.link{color:var(--acc)}
 </main>
 
 <nav>
-  <button data-v="feed" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Flux</button>
-  <button data-v="pings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>Mes pings</button>
-  <button data-v="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Nouveau</button>
+  <button data-v="feed" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>Propositions</button>
+  <button data-v="pings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>Recherches</button>
   <button data-v="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Réglages</button>
 </nav>
 </div>
 <div class="toast" id="toast"></div>
 
 <script src="catalog.js"></script>
+<script src="ui-shared.js"></script>
 <script>
 const NTFY = 'https://ntfy.sh/';
 const { CATS, SITE_NAMES, groupOf, buildUrl, fillSelect } = window.PING_CATALOG;
@@ -201,13 +202,17 @@ function parseHit(m) {
   const price = pm ? parseFloat(pm[1].replace(/[\s  .]/g, '').replace(',', '.')) : null;
   const pepite = /·\s*💎/.test(m.title); // les recherches du pack Pépites commencent par 💎
   const watch = m.title.split('·').slice(pm ? 1 : 0).join('·').replace(/🔔|💎|⚠️|🔧/g, '').trim();
-  const [title, site, coteL, verdictL] = (m.message || '').split('\n');
-  const cm = (coteL || '').match(/Cote ~([\d\s\u202f\u00a0.,]+)\s*€/);
+  const lines = (m.message || '').split('\n');
+  const title = lines[0] || '', site = lines[1] || '';
+  const coteL = lines.find((l) => /^Cote ~/.test(l)) || '';
+  const verdictL = lines.find((l) => /^(✅|🟡|❌|⚠️|🔧|🎯)/.test(l)) || '';
+  const sl = (lines.find((l) => /^#\d+ /.test(l)) || '').match(/^#(\d+) (\w+)/);
+  const cm = coteL.match(/Cote ~([\d\s\u202f\u00a0.,]+)\s*€/);
   const cote = cm ? parseFloat(cm[1].replace(/[\s\u202f\u00a0.]/g, '').replace(',', '.')) : null;
-  const mm = (coteL || '').match(/marge ~([+-−]?[\d\s\u202f\u00a0.,]+)\s*€/);
+  const mm = coteL.match(/marge ~([+-−]?[\d\s\u202f\u00a0.,]+)\s*€/);
   const marge = mm ? parseFloat(mm[1].replace(/[\s\u202f\u00a0.+]/g, '').replace('−', '-').replace(',', '.')) : null;
-  const ventes = /ventes eBay/.test(coteL || '');
-  return { id: m.id, at: m.time * 1000, price, watch, title, site: site || '', url: m.click, img: m.attachment ? m.attachment.url : null, cote, marge, ventes, pepite, verdict: verdictL || '', vclass: /^(✅|🔧)/.test(verdictL || '') ? 'good' : /^🟡/.test(verdictL || '') ? 'mid' : /^(❌|⚠️)/.test(verdictL || '') ? 'high' : '' };
+  const theme = sl ? sl[2] : /^🔧/.test(m.title) ? 'reparer' : pepite ? 'hightech' : 'perso';
+  return { id: m.id, at: m.time * 1000, price, watch, watchName: watch, title, site, url: m.click, img: m.attachment ? m.attachment.url : null, cote, marge, pepite, verdictTxt: verdictL, score: sl ? +sl[1] : undefined, theme };
 }
 const etatParts = {};
 function handle(m, live) {
@@ -284,15 +289,16 @@ if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message',
 setInterval(() => { if (!document.hidden) refresh(); }, 60000); // filet de sécurité
 
 $('#feed').addEventListener('click', (e) => {
+  const pf = e.target.closest('[data-pf]'); if (pf) { feedState.filter = pf.dataset.pf; renderFeed(); return; }
+  const ps = e.target.closest('[data-ps]'); if (ps) { feedState.sort = ps.dataset.ps; renderFeed(); return; }
   const f = e.target.closest('[data-fav]');
-  if (f) { e.preventDefault(); e.stopPropagation(); toggleFav(f.dataset.fav); return; }
-  const x = e.target.closest('[data-hide]'); if (!x) return;
-  e.preventDefault(); e.stopPropagation(); const id = x.dataset.hide; hidden.add(id); saveHidden();
-  if (favs[id]) { delete favs[id]; saveFavs(); }
-  renderFeed();
+  if (f) { e.preventDefault(); toggleFav(f.dataset.fav); return; }
+  const x = e.target.closest('[data-del]');
+  if (x) { e.preventDefault(); const id = x.dataset.del; hidden.add(id); saveHidden(); if (favs[id]) { delete favs[id]; saveFavs(); } renderFeed(); return; }
+  const u = e.target.closest('[data-url]'); if (u && u.dataset.url) window.open(u.dataset.url, '_blank', 'noopener');
 });
 $('#clearFeed').onclick = () => { hits.forEach((h) => { if (!favs[h.id]) hidden.add(h.id); }); saveHidden(); renderFeed(); toast('Annonces effacées (favoris gardés)'); };
-document.querySelectorAll('#feedSeg button').forEach((b) => (b.onclick = () => { feedMode = b.dataset.mode; cardEls.forEach((n) => n.remove()); cardEls.clear(); feedLimit = 40; renderFeed(); }));
+$('#goNew').onclick = () => go('new');
 
 // ---------- Commandes vers le Mac ----------
 async function send(cmd, p) {
@@ -364,55 +370,14 @@ function cardHtml(h) {
         <div class="m">${esc(h.site)} · ${esc(h.watch)} · <span class="ago" data-at="${h.at}">${ago(h.at)}</span></div>
       </div>`;
 }
+const feedState = { filter: 'tout', sort: 'score' };
 function renderFeed() {
   const el = $('#feed');
   const now = Date.now();
   const merged = [...hits]; for (const f of Object.values(favs)) if (!merged.some((h) => h.id === f.id)) merged.push(f);
-  merged.sort((a, b) => b.at - a.at);
-  const live = merged.filter((h) => !hidden.has(h.id) && (favs[h.id] || now - h.at < HIT_TTL));
-  const by = { alertes: live.filter((h) => !h.pepite), pepites: live.filter((h) => h.pepite), favoris: live.filter((h) => favs[h.id]) };
-  const lbl = { alertes: '🔔 Alertes', pepites: '💎 Pépites', favoris: '★' };
-  document.querySelectorAll('#feedSeg button').forEach((b) => { b.textContent = `${lbl[b.dataset.mode]} ${by[b.dataset.mode].length}`; b.classList.toggle('on', b.dataset.mode === feedMode); });
-  const all = by[feedMode];
-  if (!all.length) {
-    el.innerHTML = `<div class="empty">${{ alertes: 'Aucune alerte dans la dernière heure.<br><br>Les annonces s’effacent au bout d’1 h, sauf tes favoris ☆.', pepites: 'Aucune pépite pour le moment.<br><br>Seules les vraies bonnes affaires arrivent ici : au moins 28 % sous la cote du modèle et 50 € de marge après frais.', favoris: 'Aucun favori.<br><br>Appuie sur l’étoile ☆ d’une annonce pour la garder : elle ne s’effacera pas.' }[feedMode]}</div>`;
-    cardEls.clear(); return;
-  }
-  const empty = el.querySelector('.empty'); if (empty) empty.remove();
-  // Sections par verdict : bonnes affaires d'abord, meilleure marge en haut
-  const vk = (h) => /^🔧/.test(h.verdict || '') ? 5 : /^✅/.test(h.verdict || '') ? 0 : /^🟡/.test(h.verdict || '') ? 1 : /^❌/.test(h.verdict || '') ? 2 : /^⚠️/.test(h.verdict || '') ? 3 : 4;
-  const SEC = ['✅ Bonnes affaires', '🟡 Prix corrects', '❌ Pas des affaires', '⚠️ Arnaques probables', '❔ Modèle non reconnu', '🔧 À réparer'];
-  const sorted = all.slice(0, feedLimit).sort((a, b) => vk(a) - vk(b) || (b.marge ?? -1e9) - (a.marge ?? -1e9) || b.at - a.at);
-  const counts = [0, 0, 0, 0, 0, 0]; sorted.forEach((h) => counts[vk(h)]++);
-  const shown = []; let last = -1;
-  for (const h of sorted) { const k = vk(h); if (k !== last) { shown.push({ sec: k }); last = k; } shown.push(h); }
-  const keep = new Set(shown.map((h) => (h.sec != null ? 'sec' + h.sec : h.id)));
-  for (const [id, node] of cardEls) if (!keep.has(id)) { node.remove(); cardEls.delete(id); }
-  let prev = null;
-  for (const h of shown) {
-    if (h.sec != null) {
-      let node = cardEls.get('sec' + h.sec);
-      if (!node) { node = document.createElement('div'); node.className = 'sec'; cardEls.set('sec' + h.sec, node); }
-      node.textContent = `${SEC[h.sec]} (${counts[h.sec]})`;
-      const want = prev ? prev.nextSibling : el.firstChild;
-      if (want !== node) el.insertBefore(node, want);
-      prev = node; continue;
-    }
-    let node = cardEls.get(h.id);
-    if (!node) {
-      node = document.createElement('a'); node.className = 'hit'; node.href = h.url || '#'; node.target = '_blank'; node.rel = 'noopener';
-      node.innerHTML = cardHtml(h); cardEls.set(h.id, node);
-    }
-    node.classList.toggle('fresh', freshIds.has(h.id));
-    const want = prev ? prev.nextSibling : el.firstChild;
-    if (want !== node) el.insertBefore(node, want);
-    prev = node;
-  }
-  let more = $('#feedMore');
-  if (all.length > feedLimit) {
-    if (!more) { more = document.createElement('button'); more.id = 'feedMore'; more.className = 'b more'; more.onclick = () => { feedLimit += 40; renderFeed(); }; }
-    more.textContent = `Voir plus (${all.length - feedLimit})`; el.appendChild(more);
-  } else if (more) more.remove();
+  const live = merged.filter((h) => !hidden.has(h.id) && (favs[h.id] || now - h.at < HIT_TTL)).map((h) => ({ ...h, fav: !!favs[h.id] }));
+  PingUI.render(el, live, feedState, { newIds: freshIds, limit: feedLimit });
+  if (live.length > feedLimit) { const more = document.createElement('button'); more.className = 'b more'; more.textContent = 'Voir plus'; more.onclick = () => { feedLimit += 60; renderFeed(); }; el.appendChild(more); }
 }
 function tickAgo() { document.querySelectorAll('#feed .ago').forEach((n) => { n.textContent = ago(+n.dataset.at); }); }
 const STATUS = { ok: 'Actif', blocked: 'Vérification demandée : ouvre Ping sur l\'ordinateur', error: 'Erreur', empty: 'Aucune annonce lue', pending: 'Premier passage…' };
@@ -441,7 +406,13 @@ function renderPings() {
     const [used, limit] = etat.nu; const pc = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     usage = `<div class="card usage-c"><div class="w" style="display:flex;justify-content:space-between;font-size:13px"><span>Alertes envoyées aujourd'hui</span><b>${used.toLocaleString('fr-FR')} / ${limit.toLocaleString('fr-FR')}</b></div><div class="ubar"><div style="width:${pc}%;background:${pc >= 100 ? '#ff5c5c' : pc >= 80 ? '#ffb02e' : 'var(--acc)'}"></div></div></div>`;
   }
-  el.innerHTML = usage + etat.w.map((w) => `
+  const themeW = (w) => (/^🚗/.test(w.n) ? 'voitures' : /^🔧/.test(w.n) ? 'reparer' : /^💎/.test(w.n) ? 'hightech' : 'perso');
+  const TH = [['hightech', '💎 High-tech'], ['voitures', '🚗 Voitures'], ['reparer', '🔧 À réparer']];
+  const box = ([k, label]) => { const ws = etat.w.filter((w) => themeW(w) === k); if (!ws.length) return ''; const on = ws.filter((w) => w.a).length;
+    return `<details class="card thbox"><summary><b>${label}</b> <span class="muted">${on ? '🟢 ' + on + ' actives' : '⏸ en pause'} · ${ws.length}</span></summary>
+      <div class="acts" style="margin:8px 0"><button class="b" data-a="themeToggle" data-ids="${esc(ws.map((w) => w.id).join(','))}" data-on="${on ? 1 : 0}">${on ? 'Tout mettre en pause' : 'Tout activer'}</button></div>
+      ${ws.map((w) => `<div class="m" style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(w.n.replace(/^(💎|🚗|🔧)\s*/, ''))} · ${esc(w.s)}</span><span class="${w.a ? 'st-' + esc(w.st) : ''}">${w.a ? (w.st === 'ok' ? '●' : esc(STATUS[w.st] || '')) : 'pause'}</span></div>`).join('')}</details>`; };
+  el.innerHTML = usage + '<h3 style="margin:6px 0 8px">🔎 Mes recherches</h3>' + (etat.w.filter((w) => themeW(w) === 'perso').map((w) => `
     <div class="card">
       <div class="w"><div>
         <div class="t">${esc(w.n)}<span class="tag">${esc(w.s)}</span></div>
@@ -454,11 +425,16 @@ function renderPings() {
         ${w.u ? `<a href="${esc(w.u)}" target="_blank" rel="noopener"><button class="b">Voir la recherche</button></a>` : ''}
         <button class="b" data-a="delete" data-id="${esc(w.id)}">Supprimer</button>
       </div>
-    </div>`).join('');
+    </div>`).join('') || '<div class="empty">Aucune recherche à toi. Touche « + Nouvelle ».</div>') + '<h3 style="margin:16px 0 8px">Thèmes surveillés pour toi</h3>' + TH.map(box).join('');
 }
 $('#pings').onclick = async (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const a = b.dataset.a;
+  if (a === 'themeToggle') { // pause / reprise de tout un thème : on bascule seulement celles qui sont dans l'état opposé
+    const ids = b.dataset.ids.split(','), wantOff = b.dataset.on === '1';
+    let n = 0; for (const id of ids) { const w = etat.w.find((x) => x.id === id); if (w && !!w.a === wantOff) { await send('toggle', id); n++; } }
+    toast(wantOff ? 'Thème mis en pause' : 'Thème activé'); return;
+  }
   if (a === 'delete' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Confirmer ?'; return; }
   if (await send(a, b.dataset.id)) toast(a === 'checkNow' ? 'Vérification lancée sur l\'ordinateur' : 'Envoyé à l\'ordinateur');
 };

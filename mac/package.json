@@ -19,6 +19,8 @@
     "productName": "Ping",
     "files": [
       "main.js",
+      "ui-shared.css",
+      "ui-shared.js",
       "refs.js",
       "preload.js",
       "index.html",

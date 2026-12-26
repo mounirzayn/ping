@@ -1326,7 +1326,7 @@ function smokeTest() {
   mainWin.webContents.on('console-message', (...a) => { const e = a[0] && a[0].level !== undefined ? a[0] : { level: a[1], message: a[2] }; if (e.level === 3 || e.level === 'error') errs.push(e.message); });
   setTimeout(async () => {
     let ok = false;
-    try { ok = await mainWin.webContents.executeJavaScript(`!!document.querySelector('#feedSeg') && !!document.querySelector('#groups') && typeof window.ping === 'object'`); } catch (e) { errs.push(String(e)); }
+    try { ok = await mainWin.webContents.executeJavaScript(`!!document.querySelector('#feed .pchips') && !!document.querySelector('#groups') && typeof window.PingUI === 'object' && typeof window.ping === 'object'`); } catch (e) { errs.push(String(e)); }
     try { const r = await mainWin.webContents.executeJavaScript(`(${extractListings.toString()})()`); if (!r || !Array.isArray(r.items)) errs.push('extraction'); } catch (e) { errs.push('extraction ' + e); }
     const out = { ok: ok && !errs.length, errs, platform: process.platform };
     console.log('SMOKE ' + JSON.stringify(out));

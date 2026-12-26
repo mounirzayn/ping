@@ -1043,6 +1043,9 @@ function matches(w, it) {
   if (w.strict && it.price != null && it.price <= 1) return false; // prix symbolique (échange, recherche)
   // Consoles : un titre « Nintendo Switch Metroid Dread » est un jeu, pas une console (sauf s'il parle de console, pack, manette…)
   if (w.strict && w.cat === 'consoles' && GAME_RX.test(norm(it.title)) && !CONSOLE_WORD.test(norm(it.title))) return false;
+  // Recherches « console à petit prix » (Switch 1 à 70 €…) : le titre doit parler de la console, sinon c'est un jeu vendu au même prix
+  if (w.priceTarget && w.cat === 'consoles' && !/\b(?:console|oled|lite|v1|v2|hac|pack|bundle|joy ?cons?|dock|boite d origine|complete|complet|manettes?|en boite|nue|seule)\b/.test(words(it.title).join(' '))) return false;
+  if (w.strict && w.cat === 'consoles' && /\b(?:edition|physique|vf|pal|remaster|remastered|deluxe|collection|museum|definitive|goty|chronicles|saga|trilogy|trilogie)\b/.test(words(it.title).join(' ')) && !/\b(?:console|oled|lite|pack|bundle)\b/.test(words(it.title).join(' '))) return false;
   // Prix plancher : une console (ou tout objet cherché) vendue à moins du quart du budget max, c'est presque toujours
   // un jeu, une boîte vide ou un accessoire. Ex. budget 300 € : on ignore ce qui est sous 75 €.
   if (w.strict && (w.min === '' || w.min == null) && +w.max > 0 && it.price != null && it.price < +w.max * 0.25) return false;

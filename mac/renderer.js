@@ -84,7 +84,7 @@ let feedMode = 'alertes';
 const isPep = (h) => h.pepite || !!(S.watches.find((w) => w.id === h.watchId) || {}).minDeal;
 // ---------- Propositions (affichage commun ordinateur / téléphone : ui-shared.js) ----------
 const feedState = { filter: 'tout', sort: 'score' };
-const themeOfW = (w) => (!w ? 'perso' : w.car || (w.cat === 'voitures' && w.minDeal) ? 'voitures' : w.repair ? 'reparer' : w.minDeal ? 'hightech' : 'perso');
+const themeOfW = (w) => (!w ? 'perso' : w.nego ? 'nego' : w.cat === 'jeux' && w.minDeal ? 'jeux' : w.car || (w.cat === 'voitures' && w.minDeal) ? 'voitures' : w.repair ? 'reparer' : w.minDeal ? 'hightech' : 'perso');
 function renderFeed() {
   const el = $('#feed');
   const hits = S.hits.map((h) => (h.theme ? h : { ...h, theme: themeOfW(S.watches.find((w) => w.id === h.watchId)) }));
@@ -194,12 +194,14 @@ function renderGroups() {
       <div class="chips">${ws.map(chip).join('')}<span class="cnt">${total(ws)} trouvée(s)</span></div>
       ${editBox(ws)}</div>`; };
   // Packs : une ligne par famille, repliés par défaut
-  const line = (ws) => { const w0 = ws[0]; return `<div class="pl"><span class="pn">${esc(w0.name.replace(/^(💎|🔧|🚗)\s*/, ''))}</span><span class="chips">${ws.map(chip).join('')}</span><span class="cnt">${total(ws)}</span>${tools(ws)}</div>${editBox(ws)}`; };
+  const line = (ws) => { const w0 = ws[0]; return `<div class="pl"><span class="pn">${esc(w0.name.replace(/^(💎|🔧|🚗|🎮|💬)\s*/, ''))}</span><span class="chips">${ws.map(chip).join('')}</span><span class="cnt">${total(ws)}</span>${tools(ws)}</div>${editBox(ws)}`; };
   const all = [...groups.values()];
-  const car = all.filter((ws) => ws[0].car), rep = all.filter((ws) => ws[0].repair), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair && !ws[0].car), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair && !ws[0].car);
+  const car = all.filter((ws) => ws[0].car), rep = all.filter((ws) => ws[0].repair), nego = all.filter((ws) => ws[0].nego), jeux = all.filter((ws) => ws[0].cat === 'jeux' && ws[0].minDeal), pep = all.filter((ws) => ws[0].minDeal && !ws[0].repair && !ws[0].car && ws[0].cat !== 'jeux'), normal = all.filter((ws) => !ws[0].minDeal && !ws[0].repair && !ws[0].car && !ws[0].nego);
   const issues = (list) => list.flat().filter((w) => w.active && w.status === 'blocked').length;
   const box = (key, title, sub, list) => !list.length ? '' : `<details class="pack" data-pack="${key}" ${openPacks.has(key) ? 'open' : ''}><summary><b>${title}</b> <span>${list.flat().filter((w) => w.active).length ? '🟢 actif' : '⏸ en pause'} · ${list.length} recherches${issues(list) ? ` · ⚠️ ${issues(list)} à débloquer` : ''}</span><button class="mini" data-gtog="${esc(list.flat().map((w) => w.id).join(','))}" style="margin-left:auto">${list.flat().some((w) => w.active) ? 'Mettre en pause' : 'Activer'}</button><small>${sub}</small></summary><div class="plist">${list.map(line).join('')}</div></details>`;
   el.innerHTML = `<h2 class="sec">🔎 Mes recherches (${normal.length})</h2>` + (normal.map(card).join('') || '<div class="empty" style="grid-column:1/-1">Aucune recherche à toi. Crée-en une dans « + Nouvelle recherche ».</div>')
+    + box('nego', '💬 Négociable', 'Vendeurs pressés (urgent, déménagement, à débattre) : Ping lit l’annonce et te donne le prix à proposer, le plafond et le message.', nego)
+    + box('jeux', '🎮 Jeux', 'Jeux Switch, PS5, lots, rétro Pokémon (GB, GBA, DS, GameCube) sous leur cote de revente.', jeux)
     + box('pep', '💎 High-tech', 'Consoles, téléphones, PC, Apple… revendus avec marge, vendeur vérifié.', pep)
     + box('car', '🚗 Voitures', 'Leboncoin France entière · essence 2005+ · < 200 000 km · alerte seulement si la voiture vaut au moins 500 € de plus après frais, annonce lue (pas de panne, pas de marchand).', car)
     + box('rep', '🔧 À réparer', 'Consoles et PC en panne, panne connue et réparable, marge après réparation.', rep);

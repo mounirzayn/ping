@@ -192,6 +192,26 @@ function load() {
     }
     state.v21 = true;
   }
+  if (!state.v22) { // 🎮 Jeux (cotes par titre, rétro Pokémon) + 💬 Négociable (vendeurs pressés, offre calculée)
+    const q = encodeURIComponent;
+    const J = [['Lot jeux Switch', 'lot jeux switch', 'switch', 30, 400], ['Jeux Switch', 'jeux switch', 'switch', 8, 60], ['Pokémon GBA / Game Boy', 'pokemon gameboy', 'pokemon', 10, 200],
+      ['Pokémon DS', 'pokemon ds', 'pokemon', 10, 200], ['Lot jeux GameCube', 'gamecube jeux', 'gamecube', 15, 300], ['Lot jeux PS4', 'lot jeux ps4', 'ps4', 15, 200], ['Jeux PS5', 'jeux ps5', 'ps5', 8, 60]];
+    for (const [name, t, inc, mi, ma] of J) {
+      if (state.watches.some((w) => w.name === '🎮 ' + name)) continue;
+      const base = { group: crypto.randomUUID(), name: '🎮 ' + name, cat: 'jeux', min: String(mi), max: String(ma), include: inc, strict: false, interval: 300, active: true, minDeal: 20,
+        exclude: 'repro, reproduction, copie, fake, contrefaçon, r4, linker, flashcard, boîte vide, boitier vide, sans jeu, jaquette seule, notice seule, amiibo, figurine, carte pokemon, cartes pokemon, booster, display, etb' };
+      for (const [site, url] of [['Leboncoin', `https://www.leboncoin.fr/recherche?category=43&text=${q(t)}&price=${mi}-${ma}&sort=time&order=desc`], ['Vinted', `https://www.vinted.fr/catalog?search_text=${q(t)}&order=newest_first&price_from=${mi}&price_to=${ma}`]])
+        state.watches.push({ ...base, id: crypto.randomUUID(), site, url, seen: [], primed: false, count: 0, status: 'pending' });
+    }
+    const N = [['Consoles', 'consoles', 43], ['Téléphones', 'telephones', 17], ['PC & Mac', 'informatique', 15]];
+    for (const [name, cat, lc] of N) for (const kw of ['urgent', 'déménagement', 'à débattre']) {
+      const nm = `💬 ${name} · ${kw}`; if (state.watches.some((w) => w.name === nm)) continue;
+      state.watches.push({ group: crypto.randomUUID(), id: crypto.randomUUID(), name: nm, site: 'Leboncoin', cat, min: '60', max: '1500', include: '', nego: true, strict: true, interval: 300, active: true, minDeal: 0,
+        exclude: 'icloud, bloqué, bloquée, banni, hs, en panne, pour pièces, cassé, cassée, fissuré, échange, recherche, achète, coque, manette seule, boîte vide',
+        url: `https://www.leboncoin.fr/recherche?category=${lc}&text=${q(kw)}&price=60-1500&sort=time&order=desc`, seen: [], primed: false, count: 0, status: 'pending' });
+    }
+    state.v22 = true;
+  }
   // À chaque démarrage : on repasse le flux au filtre actuel (les règles s'améliorent à chaque version)
   state.hits = state.hits.filter((h) => { const w = state.watches.find((x) => x.id === h.watchId); return !w || (matches(w, h) && !belowCote(w, h, h.cote ? { med: h.cote } : null)); });
   state.unread = Math.min(state.unread, state.hits.length);
@@ -555,7 +575,7 @@ function coteForItem(w, title, it) {
   if (!ref) return live ? { ...live, fiable: false, src: live.src } : null; // pas de modèle reconnu : à titre indicatif
   let med = ref.p;
   if (live && live.fiable && live.med >= ref.p * 0.8 && live.med <= ref.p * 1.25) med = Math.round((ref.p * 2 + live.med) / 3);
-  return { med, n: live ? live.n : 0, src: 'ref', fiable: !ref.vague && !ref.estimate, label: ref.label, vague: !!ref.vague, estimate: !!ref.estimate };
+  return { med, n: live ? live.n : 0, src: 'ref', fiable: !ref.vague && !ref.estimate, label: ref.label, vague: !!ref.vague, estimate: !!ref.estimate, game: w.cat === 'jeux' };
 }
 // Verdict clair pour chaque annonce
 // Ce que l'achat coûte vraiment : sur Vinted, protection acheteur (~5 % + 0,70 €) et envoi (~5 €)
@@ -573,6 +593,7 @@ function verdictOf(price, c, site) {
   // Trop beau pour être vrai : les iPhone / Apple / montres très bas sont presque toujours bloqués ou des arnaques
   const floor = /iphone|ipad|macbook|apple watch|airpods|samsung|pixel/i.test(c.label || '') ? 0.65 : 0.55;
   if (price < c.med * floor) return { v: 'arnaque', marge, txt: `⚠️ TROP BAS pour un ${c.label} : arnaque probable (photo, bloqué, copie, faux vendeur). Ne paie jamais hors plateforme.` };
+  if (c.game && price <= c.med * 0.65 && marge >= 12) return { v: 'top', marge, txt: `✅ BONNE AFFAIRE : ${c.label} revendu ~${c.med} €, marge ~+${marge} €${/\((?:GB|GBA|DS|GameCube)\)/.test(c.label) ? ' · demande une photo de l’étiquette et du dos de la cartouche (copies fréquentes)' : ''}` };
   if (price <= c.med * 0.72 && marge >= 50) return { v: 'top', marge, txt: `✅ BONNE AFFAIRE : ${c.label} revendu ~${c.med} €, marge ~+${marge} €${c.vague || c.estimate ? ' (vérifie la version / la config)' : ''}` };
   if (price <= c.med * 0.9 && marge > 0) return { v: 'ok', marge, txt: `🟡 Prix correct, petite marge (~+${marge} €)` };
   return { v: 'cher', marge, txt: `❌ Pas une affaire : au prix du marché (${c.label} ~${c.med} €) ou plus cher` };
@@ -580,10 +601,10 @@ function verdictOf(price, c, site) {
 const marginOf = (price, c) => (c && price != null ? Math.round(c.med * 0.92 - price) : null);
 // Mode Pépites : seulement les annonces au moins X % sous leur cote, et seulement si la cote est fiable
 // au-delà de -55 % c'est presque toujours une arnaque, une pièce ou un objet en panne : écarté
-const themeOfWatch = (w) => (w.car || w.cat === 'voitures' && w.minDeal ? 'voitures' : w.repair ? 'reparer' : w.minDeal ? 'hightech' : 'perso');
+const themeOfWatch = (w) => (w.nego ? 'nego' : w.car || w.cat === 'voitures' && w.minDeal ? 'voitures' : w.repair ? 'reparer' : w.cat === 'jeux' && w.minDeal ? 'jeux' : w.minDeal ? 'hightech' : 'perso');
 // Note Ping /100 : verdict + marge par rapport à la cote + confiance vendeur
 function scoreHit(h) {
-  let s = { top: 80, repair: 74, ok: 60, cher: 25, arnaque: 5 }[h.verdict] ?? 45;
+  let s = { top: 80, repair: 74, nego: 70, ok: 60, cher: 25, arnaque: 5 }[h.verdict] ?? 45;
   if (h.cote && h.marge != null) s += Math.max(-10, Math.min(15, (h.marge / h.cote) * 40));
   if (h.hint) s += 4; // vendeur pressé : négociable
   if (h.specs) s += 2; // annonce lue, config connue
@@ -591,7 +612,7 @@ function scoreHit(h) {
   if (h.risk) s = Math.min(s, 10);
   return Math.max(0, Math.min(100, Math.round(s)));
 }
-const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (c && c.car) return !!(v && (v.v === 'top' || v.v === 'ok')); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge > 0))); };
+const dealOk = (w, it, c) => { if (!w.minDeal) return true; const v = verdictOf(it.price, c, it.site); if (c && c.car) return !!(v && (v.v === 'top' || v.v === 'ok')); if (c && c.game) return !!(v && (v.v === 'top' || (it.price <= c.med * 0.78 && v.marge >= 8))); if (w.bigMargin) return !!(v && !c.vague && v.v === 'top' && it.price <= c.med * 0.65 && v.marge >= 80); return !!(v && !c.vague && (v.v === 'top' || (v.v === 'ok' && v.marge > 0))); };
 
 // ---------- Vérification des Pépites : lecture de la description ----------
 // Le titre ne dit pas tout (RAM, carte graphique, défauts…). Pour chaque Pépite candidate, Ping ouvre l'annonce,
@@ -639,6 +660,39 @@ const SELLER_NEW = /\[VENDEUR\].*(?:\b(?:[0-2]|aucun|pas d.?)\s*(?:avis|[ée]val
 const CONTACT_SCAM = /whatsapp|telegram|\bsignal\b|\b0[67](?:[ .]?\d{2}){4}\b|\+33 ?[67]|@(?:gmail|hotmail|outlook|yahoo|icloud)|\bvirement\b|paypal (?:entre proches|amis|famille)|western union|mandat cash|transcash|neosurf|\bpcs\b|je suis (?:a|à) l.?[ée]tranger|militaire|mut[ée]e? (?:a|à)|envoi uniquement|uniquement (?:par )?(?:envoi|livraison)|pas de (?:remise en )?main propre|pas de main propre/i;
 const URGENT = /\burgent\b|d[ée]m[ée]nagement|\bd[ée]part\b|doit partir|cause (?:d[ée]part|double emploi|besoin)|vends tout|d[ée]barras|succession|vide (?:maison|grenier)|besoin d.?argent/i;
 const FB_BAIT = /contact(?:e|ez|er)?[- ]moi (?:par|sur|via|en) (?:e-?mail|mail|sms|whatsapp)|publi[ée]e? [àa] l.instant|\b(?:dm me|message me|still available|contact me|serious buyers?|pm me|text me|whatsapp me|inbox me)\b|\b(?:livraison|exp[ée]dition) (?:seulement|uniquement|partout)\b|\bje livre partout\b|\bpaiement (?:[àa] la|apr[eè]s) (?:livraison|r[ée]ception)\b|\bstock (?:dispo|disponible)\b|\bplusieurs (?:dispo|disponibles?|en stock)\b|\bneuf sous blister\b.*\bprix (?:cass[ée]|imbattable)\b/i;
+// Vendeur qui va céder : pressé, ouvert aux offres, ou qui a déjà baissé
+const NEGO_RX = [
+  [/\burgent\b|\burgence\b/i, 'urgent'], [/d[ée]m[ée]nag/i, 'déménagement'], [/\bd[ée]part (?:[àa] l.[ée]tranger|imminent|en)\b|doit partir|cause d[ée]part/i, 'départ'],
+  [/besoin d.?argent|besoin de cash|fin de mois/i, 'besoin d’argent'], [/[àa] d[ée]battre|n[ée]gociable|faire (?:une )?offre|faites (?:vos|moi) (?:une )?offres?|ouvert(?:e)? (?:aux|[àa] toute) propositions?|prix [àa] discuter|prix discutable|on peut s.arranger/i, 'prix à débattre'],
+  [/baisse de prix|prix (?:en )?baisse|dernier prix|derni[eè]re baisse|prix sacrifi[ée]/i, 'a déjà baissé'], [/vends tout|d[ée]barras|vide (?:maison|grenier)|succession/i, 'vide tout'],
+  [/double emploi|ne (?:sert|joue) plus|plus le temps|jamais (?:servi|utilis)/i, 'ne s’en sert plus'],
+];
+const negoSignals = (txt) => NEGO_RX.filter(([rx]) => rx.test(txt)).map(([, l]) => l);
+const round5 = (x) => Math.max(5, Math.round(x / 5) * 5);
+// Annonces 💬 : on lit l'annonce, on garde seulement les vendeurs qui vont céder, et on calcule l'offre à faire
+async function verifyNego(w, hits) {
+  const ok = [];
+  for (const it of hits.slice(0, 4)) {
+    const c = coteForItem(w, it.title, it);
+    if (!c || c.src !== 'ref' || c.vague) continue;
+    const desc = await readDescription(it.url, 'nego:' + w.id) || '';
+    if (!desc || DESC_BAD.test(desc)) continue;
+    const tr = trustOf(desc, it.title); if (tr.risk) continue;
+    const sig = negoSignals(it.title + ' ' + desc); if (!sig.length) continue;
+    const specs = [...new Set(SPEC_RX.flatMap((rx) => desc.match(rx) || []).map((x) => x.trim().toLowerCase().replace(/(\d)\s+(go|gb|to|tb)\b/, '$1$2')))].slice(0, 6);
+    const c2 = coteForItem(w, it.title + ' ' + specs.join(' '), it) || c;
+    const want = Math.max(30, c2.med * 0.18); // marge visée à la revente
+    const offer = round5(Math.min(it.price * 0.9, c2.med * 0.92 - want));
+    const pct = Math.round((1 - offer / it.price) * 100);
+    if (pct > 35 || offer < c2.med * 0.5) continue; // offre irréaliste : il ne lâchera jamais autant
+    const plafond = round5(Math.min(it.price, c2.med * 0.92 - 15)); // au-delà, plus de marge
+    it.nego = { offer, pct, plafond, sig: sig.slice(0, 2).join(', '), marge: Math.round(c2.med * 0.92 - offer), cote: c2.med, label: c2.label };
+    if (specs.length) it.specs = specs.join(' · ');
+    ok.push(it);
+    await sleep(1500);
+  }
+  return ok;
+}
 function trustOf(desc, title) {
   const risk = [];
   const yr = (String(desc).match(/(?:A rejoint Facebook en|Joined Facebook in) (\d{4})/i) || [])[1];
@@ -695,7 +749,7 @@ async function verifyPepites(w, hits) {
 
 // Alertes normales sur l'électronique : on ouvre l'annonce (3 max par passage) pour écarter
 // les objets en panne / bloqués / pour pièces que le titre ne dit pas, et afficher la config (CPU, carte graphique, RAM…)
-const DETAIL_CATS = new Set(['informatique', 'consoles', 'telephones', 'montres', 'image_son', 'voitures']);
+const DETAIL_CATS = new Set(['informatique', 'consoles', 'telephones', 'montres', 'image_son', 'voitures', 'jeux']);
 // Voiture : ce qui coûte cher ou rend la revente impossible
 const CAR_BAD = /non roulant|ne d[ée]marre|moteur (?:hs|cass|mort|[àa] refaire)|bo[iî]te (?:hs|cass|[àa] refaire)|bruit (?:de )?bo[iî]te|joint de culasse|pour pi[eè]ces|accident[ée]|[ée]pave|sans ct|contre.?visite|ct (?:refus|n[ée]gatif|[àa] refaire)|courroie cass|export|uniquement (?:aux |[àa] )?(?:pro|marchand|professionnel)|vente (?:aux )?(?:ench[eè]res|marchand)|mise [àa] prix|surchauffe|fum[ée]e blanche|embrayage (?:hs|mort|cass|patine)|vol[ée]e?\b|probl[eè]me (?:moteur|[ée]lectrique|de bo[iî]te)|voyant moteur|carte grise (?:perdue|absente)|sans carte grise|gag[ée]e?|non gag[ée] (?:non|pas)|traverse|ch[aâ]ssis|airbag|broute|[àa] l.arr[eê]t depuis/i;
 async function checkDetails(w, hits) {
@@ -871,8 +925,9 @@ async function check(id, manual = false) {
   }
   result.items.forEach((it) => seen.add(it.id));
   w.seen = [...seen].slice(-MAX_SEEN);
-  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title, it); return matches(w, it) && (w.repair ? !!c : !belowCote(w, it, c) && dealOk(w, it, c)); }) : [];
-  if (w.repair && hits.length) hits = await verifyRepair(w, hits); // mode À réparer : on lit la panne, on chiffre la réparation
+  let hits = w.primed ? fresh.filter((it) => { const c = coteForItem(w, it.title, it); return matches(w, it) && (w.repair ? !!c : w.nego ? !!(c && c.src === 'ref' && !c.vague && it.price >= c.med * 0.6 && it.price <= c.med * 1.25) : !belowCote(w, it, c) && dealOk(w, it, c)); }) : [];
+  if (w.nego && hits.length) hits = await verifyNego(w, hits); // 💬 vendeur qui va céder : offre calculée
+  else if (w.repair && hits.length) hits = await verifyRepair(w, hits); // mode À réparer : on lit la panne, on chiffre la réparation
   else if (w.minDeal && hits.length) hits = await verifyPepites(w, hits); // on lit la description avant d'alerter
   else if (hits.length && (DETAIL_CATS.has(w.cat) || w.site === 'Marketplace')) hits = await checkDetails(w, hits);
   if (w.site === 'Marketplace' && hits.length) hits = hits.filter((it) => !it.risk); // Marketplace : on coupe net les annonces suspectes // PC, consoles, téléphones : on écarte les objets en panne et on récupère la config
@@ -884,7 +939,7 @@ async function check(id, manual = false) {
   w.primed = true; // premier passage : mémorise l'existant sans notifier
   w.count = (w.count || 0) + hits.length;
 
-  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : ''), h); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
+  const stamped = hits.map((h) => { const c = coteForItem(w, h.title + (h.specs ? ' ' + h.specs.replace(/·/g, ' ') : ''), h); return { ...h, watchId: w.id, watchName: w.name, cat: w.cat, pepite: !!w.minDeal, at: Date.now(), verdict: h.risk ? 'arnaque' : (verdictOf(h.price, c, h.site) || {}).v || null, verdictTxt: h.risk ? `⚠️ Méfiance : ${h.risk}. Paie uniquement via la plateforme.` : [(verdictOf(h.price, c, h.site) || {}).txt, h.hint].filter(Boolean).join(' · '), risk: h.risk || '', hint: h.hint || '', refLabel: c && c.label || '', cote: c ? c.med : null, coteN: c ? c.n : 0, coteSrc: c ? c.src : null, fiable: c ? c.fiable : false, marge: c && h.price != null ? Math.round(c.med * 0.92 - buyCost(h.price, h.site)) : null, ...(h.repair ? { verdict: 'repair', repair: h.repair, marge: h.repair.mDiy, verdictTxt: `🔧 Réparable : ${h.repair.label} · pièce ~${h.repair.diy} € si tu répares, ~${h.repair.pro} € chez un réparateur · ${h.repair.model} revendu ~${h.repair.ref} € · marge ~+${h.repair.mDiy} € (${h.repair.mPro >= 0 ? '+' : ''}${h.repair.mPro} € avec réparateur)` } : {}), ...(h.nego ? { verdict: 'nego', nego: h.nego, marge: h.nego.marge, verdictTxt: `💬 NÉGOCIABLE (${h.nego.sig}) : propose ${h.nego.offer} € (−${h.nego.pct} %), monte jusqu’à ${h.nego.plafond} € max · ${h.nego.label} revendu ~${h.nego.cote} € → marge ~+${h.nego.marge} € si accepté · message : « Bonjour, toujours dispo ? Je peux venir aujourd’hui, je vous propose ${h.nego.offer} €. »` } : {}), ...(w.priceTarget && !h.risk && h.price != null && h.price <= w.priceTarget ? { verdict: 'top', verdictTxt: `🎯 Dans ton budget (≤ ${w.priceTarget} €)${c ? ` · revente ~${c.med} €, marge ~+${Math.round(c.med * 0.92 - buyCost(h.price, h.site))} €` : ''} · vérifie qu'elle s'allume et qu'elle n'est pas bannie` } : {}) }; });
   // Refonte : chaque proposition reçoit un thème et une note sur 100 (identiques sur l'ordinateur et le téléphone)
   for (const h of stamped) { h.theme = themeOfWatch(w); h.score = scoreHit(h); }
   state.hits = keepFavs([...stamped, ...state.hits]);
@@ -897,7 +952,7 @@ async function check(id, manual = false) {
   const overBudget = state.alertDay === today() && (state.alertCount || 0) >= budget;
   const solo = overBudget ? [] : stamped.slice(0, state.ntfyToken ? MAX_NOTIF_PER_CYCLE : 2); // abonnement : jusqu'à 6 alertes détaillées par passage
   solo.forEach((h) => notify({
-    title: `${h.verdict === 'repair' ? '🔧' : h.verdict === 'top' ? '💎' : h.verdict === 'arnaque' ? '⚠️' : '🔔'} ${h.price != null ? h.price.toLocaleString('fr-FR') + ' € · ' : ''}${w.minDeal && !w.name.startsWith('💎') ? '💎 ' : ''}${w.name}`,
+    title: `${h.verdict === 'nego' ? '💬' : h.verdict === 'repair' ? '🔧' : h.verdict === 'top' ? '💎' : h.verdict === 'arnaque' ? '⚠️' : '🔔'} ${h.price != null ? h.price.toLocaleString('fr-FR') + ' € · ' : ''}${w.minDeal && !w.name.startsWith('💎') ? '💎 ' : ''}${w.name}`,
     message: `${h.title}\n${h.site}${h.specs ? ' · ' + h.specs : ''}${coteLine(h.price, h.cote, h)}${h.verdictTxt ? '\n' + h.verdictTxt : ''}\n#${h.score} ${h.theme}`,
     url: h.url, img: h.img, pepite: !!w.minDeal,
   }));
@@ -991,6 +1046,7 @@ function matches(w, it) {
   // Prix plancher : une console (ou tout objet cherché) vendue à moins du quart du budget max, c'est presque toujours
   // un jeu, une boîte vide ou un accessoire. Ex. budget 300 € : on ignore ce qui est sous 75 €.
   if (w.strict && (w.min === '' || w.min == null) && +w.max > 0 && it.price != null && it.price < +w.max * 0.25) return false;
+  if (w.nego) return true; // 💬 : le mot « urgent » est souvent dans la description, pas dans le titre
   const incl = expandKw(list(keywordsOf(w)));
   return !incl.length || incl.some((x) => t.includes(x)); // l'annonce doit contenir un des mots-clés (ou une variante)
 }

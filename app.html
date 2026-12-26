@@ -197,15 +197,15 @@ $('#logout').onclick = () => { store.del('pingTopic'); if (es) es.close(); locat
 
 // ---------- Lecture du canal (ntfy) ----------
 function parseHit(m) {
-  if (!m.title || !/^(🔔|💎|⚠️|🔧)/.test(m.title) || /Test Ping|pendant la pause/.test(m.title)) return null; // 🔔 annonce, 💎 pépite
-  const pm = m.title.match(/^(?:🔔|💎|⚠️|🔧)\s*([\d\s  .,]+)\s*€/);
+  if (!m.title || !/^(🔔|💎|⚠️|🔧|💬)/.test(m.title) || /Test Ping|pendant la pause/.test(m.title)) return null; // 🔔 annonce, 💎 pépite
+  const pm = m.title.match(/^(?:🔔|💎|⚠️|🔧|💬)\s*([\d\s  .,]+)\s*€/);
   const price = pm ? parseFloat(pm[1].replace(/[\s  .]/g, '').replace(',', '.')) : null;
   const pepite = /·\s*💎/.test(m.title); // les recherches du pack Pépites commencent par 💎
-  const watch = m.title.split('·').slice(pm ? 1 : 0).join('·').replace(/🔔|💎|⚠️|🔧/g, '').trim();
+  const watch = m.title.split('·').slice(pm ? 1 : 0).join('·').replace(/🔔|💎|⚠️|🔧|💬|🎮/g, '').trim();
   const lines = (m.message || '').split('\n');
   const title = lines[0] || '', site = lines[1] || '';
   const coteL = lines.find((l) => /^Cote ~/.test(l)) || '';
-  const verdictL = lines.find((l) => /^(✅|🟡|❌|⚠️|🔧|🎯)/.test(l)) || '';
+  const verdictL = lines.find((l) => /^(✅|🟡|❌|⚠️|🔧|🎯|💬)/.test(l)) || '';
   const sl = (lines.find((l) => /^#\d+ /.test(l)) || '').match(/^#(\d+) (\w+)/);
   const cm = coteL.match(/Cote ~([\d\s\u202f\u00a0.,]+)\s*€/);
   const cote = cm ? parseFloat(cm[1].replace(/[\s\u202f\u00a0.]/g, '').replace(',', '.')) : null;
@@ -406,12 +406,12 @@ function renderPings() {
     const [used, limit] = etat.nu; const pc = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
     usage = `<div class="card usage-c"><div class="w" style="display:flex;justify-content:space-between;font-size:13px"><span>Alertes envoyées aujourd'hui</span><b>${used.toLocaleString('fr-FR')} / ${limit.toLocaleString('fr-FR')}</b></div><div class="ubar"><div style="width:${pc}%;background:${pc >= 100 ? '#ff5c5c' : pc >= 80 ? '#ffb02e' : 'var(--acc)'}"></div></div></div>`;
   }
-  const themeW = (w) => (/^🚗/.test(w.n) ? 'voitures' : /^🔧/.test(w.n) ? 'reparer' : /^💎/.test(w.n) ? 'hightech' : 'perso');
-  const TH = [['hightech', '💎 High-tech'], ['voitures', '🚗 Voitures'], ['reparer', '🔧 À réparer']];
+  const themeW = (w) => (/^💬/.test(w.n) ? 'nego' : /^🎮/.test(w.n) ? 'jeux' : /^🚗/.test(w.n) ? 'voitures' : /^🔧/.test(w.n) ? 'reparer' : /^💎/.test(w.n) ? 'hightech' : 'perso');
+  const TH = [['nego', '💬 Négociable'], ['jeux', '🎮 Jeux'], ['hightech', '💎 High-tech'], ['voitures', '🚗 Voitures'], ['reparer', '🔧 À réparer']];
   const box = ([k, label]) => { const ws = etat.w.filter((w) => themeW(w) === k); if (!ws.length) return ''; const on = ws.filter((w) => w.a).length;
     return `<details class="card thbox"><summary><b>${label}</b> <span class="muted">${on ? '🟢 ' + on + ' actives' : '⏸ en pause'} · ${ws.length}</span></summary>
       <div class="acts" style="margin:8px 0"><button class="b" data-a="themeToggle" data-ids="${esc(ws.map((w) => w.id).join(','))}" data-on="${on ? 1 : 0}">${on ? 'Tout mettre en pause' : 'Tout activer'}</button></div>
-      ${ws.map((w) => `<div class="m" style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(w.n.replace(/^(💎|🚗|🔧)\s*/, ''))} · ${esc(w.s)}</span><span class="${w.a ? 'st-' + esc(w.st) : ''}">${w.a ? (w.st === 'ok' ? '●' : esc(STATUS[w.st] || '')) : 'pause'}</span></div>`).join('')}</details>`; };
+      ${ws.map((w) => `<div class="m" style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(w.n.replace(/^(💎|🚗|🔧|🎮|💬)\s*/, ''))} · ${esc(w.s)}</span><span class="${w.a ? 'st-' + esc(w.st) : ''}">${w.a ? (w.st === 'ok' ? '●' : esc(STATUS[w.st] || '')) : 'pause'}</span></div>`).join('')}</details>`; };
   el.innerHTML = usage + '<h3 style="margin:6px 0 8px">🔎 Mes recherches</h3>' + (etat.w.filter((w) => themeW(w) === 'perso').map((w) => `
     <div class="card">
       <div class="w"><div>

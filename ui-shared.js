@@ -8,31 +8,33 @@
   const THEMES = [
     ['tout', 'Tout'],
     ['hightech', '💎 High-tech'],
+    ['nego', '💬 Négociable'],
+    ['jeux', '🎮 Jeux'],
     ['voitures', '🚗 Voitures'],
     ['reparer', '🔧 À réparer'],
     ['perso', '🔎 Mes recherches'],
     ['favoris', '★ Favoris'],
   ];
-  const THEME_LABEL = { hightech: '💎 High-tech', voitures: '🚗 Voitures', reparer: '🔧 À réparer', perso: '🔎 Mes recherches' };
+  const THEME_LABEL = { nego: '💬 Négociable', jeux: '🎮 Jeux', hightech: '💎 High-tech', voitures: '🚗 Voitures', reparer: '🔧 À réparer', perso: '🔎 Mes recherches' };
 
   // Note sur 100 : plus c'est haut, plus c'est une vraie affaire (calculée par l'ordinateur, recalculée ici si absente)
   function scoreOf(h) {
     if (typeof h.score === 'number') return h.score;
     const v = vkey(h);
-    let s = { top: 80, repair: 74, ok: 60, '': 45, cher: 25, arnaque: 5 }[v] ?? 45;
+    let s = { top: 80, repair: 74, nego: 70, ok: 60, '': 45, cher: 25, arnaque: 5 }[v] ?? 45;
     if (h.cote && h.marge != null) s += Math.max(-10, Math.min(15, (h.marge / h.cote) * 40));
     return Math.max(0, Math.min(100, Math.round(s)));
   }
   function vkey(h) {
-    if (h.verdict && /^(top|ok|cher|arnaque|repair)$/.test(h.verdict)) return h.verdict;
+    if (h.verdict && /^(top|ok|cher|arnaque|repair|nego)$/.test(h.verdict)) return h.verdict;
     const t = h.verdictTxt || h.verdict || '';
-    return /^🔧/.test(t) ? 'repair' : /^(✅|🎯)/.test(t) ? 'top' : /^🟡/.test(t) ? 'ok' : /^❌/.test(t) ? 'cher' : /^⚠️/.test(t) ? 'arnaque' : '';
+    return /^💬/.test(t) ? 'nego' : /^🔧/.test(t) ? 'repair' : /^(✅|🎯)/.test(t) ? 'top' : /^🟡/.test(t) ? 'ok' : /^❌/.test(t) ? 'cher' : /^⚠️/.test(t) ? 'arnaque' : '';
   }
   const tone = (s) => (s >= 75 ? 'hi' : s >= 55 ? 'mid' : s >= 35 ? 'lo' : 'bad');
   const themeOf = (h) => h.theme || 'perso';
 
   function counts(hits) {
-    const c = { tout: hits.length, favoris: 0, hightech: 0, voitures: 0, reparer: 0, perso: 0 };
+    const c = { tout: hits.length, favoris: 0, nego: 0, jeux: 0, hightech: 0, voitures: 0, reparer: 0, perso: 0 };
     for (const h of hits) { c[themeOf(h)] = (c[themeOf(h)] || 0) + 1; if (h.fav) c.favoris++; }
     return c;
   }
@@ -51,8 +53,8 @@
 
   function card(h, opt = {}) {
     const s = scoreOf(h), v = vkey(h);
-    const vt = h.verdictTxt || (typeof h.verdict === 'string' && !/^(top|ok|cher|arnaque|repair)$/.test(h.verdict) ? h.verdict : '');
-    const marge = h.marge != null && (v === 'top' || v === 'ok' || v === 'repair') ? `<span class="pmg">${h.marge >= 0 ? '+' : ''}${eur(h.marge)}</span>` : '';
+    const vt = h.verdictTxt || (typeof h.verdict === 'string' && !/^(top|ok|cher|arnaque|repair|nego)$/.test(h.verdict) ? h.verdict : '');
+    const marge = h.marge != null && (v === 'top' || v === 'ok' || v === 'repair' || v === 'nego') ? `<span class="pmg">${h.marge >= 0 ? '+' : ''}${eur(h.marge)}</span>` : '';
     const cote = h.cote ? `<span class="pct">cote ~${eur(h.cote)}</span>` : '';
     return `<article class="pcard ${opt.isNew ? 'new' : ''} ${h.fav ? 'fav' : ''}" data-id="${esc(h.id)}">
       <div class="pimg" ${h.img ? `style="background-image:url('${esc(h.img)}')"` : ''}>${h.img ? '' : '<span class="noimg">Pas de photo</span>'}

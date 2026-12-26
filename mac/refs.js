@@ -144,9 +144,65 @@ const RULES = [
 const BUNDLE = /\+|\b(?:lot|pack|bundle)\b|\b(?:avec|plus|et)\b.{0,25}\b(?:jeux?|manettes?)\b|\b\d+ (?:jeux|manettes)\b/;
 const PC = /\b(?:pc|tour|ordinateur|ordi|config|setup|unite centrale|uc)\b/;
 
+
+// ---------- Jeux vidéo (recherches 🎮) : revente rapide à l'unité, cartouche/boîte en bon état ----------
+// Le rétro Pokémon et les exclus Nintendo tiennent leur prix : c'est là que sont les marges.
+const PLAT = [
+  ['switch', /\bswitch\b|\bnintendo\b(?!.*\b(?:ds|3ds|gameboy|gamecube|wii|64)\b)/, 16], ['ps5', /\bps5\b/, 14], ['ps4', /\bps4\b|playstation 4/, 4],
+  ['3ds', /\b3ds\b/, 8], ['ds', /\bds\b/, 6], ['gba', /\bgba\b|\bgameboy advance\b/, 10], ['gb', /\bgameboy\b/, 10],
+  ['gamecube', /\bgamecube\b|\bngc\b/, 12], ['n64', /\bn64\b|nintendo 64/, 12], ['wii', /\bwii\b/, 3], ['ps3', /\bps3\b/, 3], ['ps2', /\bps2\b/, 3], ['xbox', /\bxbox\b/, 4],
+];
+const G = (rx, p, label, plat) => ({ rx, p, label, plat });
+const GAMES = [
+  // Rétro Pokémon (cartouche seule ; complet en boîte vaut plus, Ping reste prudent)
+  G(/\bpokemon\b.*\bcristal\b|\bcristal\b.*\bpokemon\b/, 90, 'Pokémon Cristal (GB)'), G(/\bpokemon\b.*\bemeraude\b|\bemeraude\b.*\bpokemon\b/, 110, 'Pokémon Émeraude (GBA)'),
+  G(/\bpokemon\b.*\b(?:rouge feu|vert feuille)\b/, 75, 'Pokémon Rouge Feu / Vert Feuille (GBA)'), G(/\bpokemon\b.*\b(?:rubis|saphir)\b/, 45, 'Pokémon Rubis / Saphir (GBA)'),
+  G(/\bpokemon\b.*\bjaune\b/, 40, 'Pokémon Jaune (GB)'), G(/\bpokemon\b.*\b(?:or|argent)\b(?!.*\b(?:heartgold|soulsilver|ds)\b)/, 40, 'Pokémon Or / Argent (GB)'),
+  G(/\bpokemon\b.*\b(?:rouge|bleu)\b(?!.*\b(?:feu|let)\b)/, 35, 'Pokémon Rouge / Bleu (GB)'),
+  G(/\b(?:heartgold|soulsilver|heart gold|soul silver)\b/, 100, 'Pokémon HeartGold / SoulSilver (DS)'), G(/\bpokemon\b.*\b(?:noire|blanche|noir|blanc) 2\b/, 80, 'Pokémon Noire 2 / Blanche 2 (DS)'),
+  G(/\bpokemon\b.*\bplatine\b/, 70, 'Pokémon Platine (DS)'), G(/\bpokemon\b.*\b(?:noire|blanche|noir|blanc)\b/, 45, 'Pokémon Noire / Blanche (DS)'), G(/\bpokemon\b.*\b(?:diamant|perle)\b(?!.*etincelant|.*scintillante)/, 30, 'Pokémon Diamant / Perle (DS)'),
+  G(/\bpokemon\b.*\bcolosseum\b/, 65, 'Pokémon Colosseum (GameCube)'), G(/\bpokemon\b.*\bxd\b/, 75, 'Pokémon XD (GameCube)'),
+  G(/\bsmash\b.*\bmelee\b|\bmelee\b.*\bsmash\b/, 45, 'Smash Bros Melee (GameCube)'), G(/\bmario kart\b.*\bdouble dash\b/, 45, 'Mario Kart Double Dash (GameCube)'),
+  G(/\bzelda\b.*\b(?:wind waker|twilight)\b.*\bgamecube\b|\bgamecube\b.*\bzelda\b/, 45, 'Zelda (GameCube)'),
+  G(/\bocarina\b|\bmajora\b/, 30, 'Zelda N64'), G(/\bmario 64\b|\bsuper mario 64\b/, 30, 'Super Mario 64'),
+  // Switch
+  G(/\bpokemon\b.*\b(?:ecarlate|violet)\b/, 30, 'Pokémon Écarlate / Violet', 'switch'), G(/\bpokemon\b.*\b(?:legendes|legends)\b.*\barceus\b|\barceus\b/, 30, 'Pokémon Légendes Arceus', 'switch'),
+  G(/\bpokemon\b.*\b(?:legendes|legends)\b.*\bz ?a\b/, 40, 'Pokémon Légendes Z-A', 'switch'),
+  G(/\bpokemon\b.*\b(?:epee|bouclier)\b/, 25, 'Pokémon Épée / Bouclier', 'switch'), G(/\bpokemon\b.*\b(?:diamant etincelant|perle scintillante)\b/, 28, 'Pokémon Diamant Étincelant / Perle Scintillante', 'switch'),
+  G(/\bpokemon\b.*\blet ?s go\b/, 25, 'Pokémon Let\'s Go', 'switch'),
+  G(/\btears of the kingdom\b|\btotk\b/, 35, 'Zelda Tears of the Kingdom', 'switch'), G(/\bbreath of the wild\b|\bbotw\b/, 30, 'Zelda Breath of the Wild', 'switch'),
+  G(/\bzelda\b.*\b(?:echoes|link ?s awakening|skyward)\b/, 30, 'Zelda (Switch)', 'switch'),
+  G(/\bmario kart (?:8|world)\b/, 32, 'Mario Kart 8 Deluxe', 'switch'), G(/\bsmash\b.*\bultimate\b/, 35, 'Smash Bros Ultimate', 'switch'),
+  G(/\bmario\b.*\bwonder\b/, 38, 'Super Mario Bros Wonder', 'switch'), G(/\bmario\b.*\bodyssey\b/, 28, 'Super Mario Odyssey', 'switch'), G(/\bmario party\b/, 33, 'Mario Party', 'switch'),
+  G(/\banimal crossing\b/, 30, 'Animal Crossing', 'switch'), G(/\bsplatoon 3\b/, 28, 'Splatoon 3', 'switch'), G(/\bluigi ?s mansion\b/, 30, 'Luigi\'s Mansion', 'switch'),
+  G(/\bxenoblade\b/, 33, 'Xenoblade', 'switch'), G(/\bmetroid\b/, 28, 'Metroid', 'switch'), G(/\bkirby\b/, 28, 'Kirby', 'switch'), G(/\bdonkey kong\b/, 30, 'Donkey Kong', 'switch'),
+  G(/\bmario\b.*\b(?:3d world|bowser)\b/, 30, 'Mario 3D World', 'switch'), G(/\bpikmin\b/, 30, 'Pikmin', 'switch'), G(/\bfire emblem\b/, 30, 'Fire Emblem', 'switch'),
+  // PS5
+  G(/\bastro ?bot\b/, 35, 'Astro Bot', 'ps5'), G(/\bspider ?man 2\b/, 25, 'Spider-Man 2', 'ps5'), G(/\bgod of war\b.*\bragnarok\b/, 20, 'God of War Ragnarök', 'ps5'),
+  G(/\belden ring\b/, 20, 'Elden Ring', 'ps5'), G(/\bgran turismo 7\b/, 20, 'Gran Turismo 7', 'ps5'), G(/\bhogwarts\b/, 20, 'Hogwarts Legacy', 'ps5'),
+  G(/\bgta (?:v|5)\b/, 14, 'GTA V', 'ps5'), G(/\bblack myth\b|\bwukong\b/, 28, 'Black Myth Wukong', 'ps5'),
+];
+// Prix d'un jeu (ou d'un lot) dans une recherche 🎮 ; null si on ne sait pas l'estimer
+function gameRef(t) {
+  const plat = (PLAT.find(([, rx]) => rx.test(t)) || [])[0];
+  const lot = t.match(/\blot (?:de )?(\d{1,3}) ?jeux\b|\b(\d{1,3}) jeux\b/);
+  if (lot) {
+    const n = +(lot[1] || lot[2]); const unit = (PLAT.find(([k]) => k === plat) || [])[2];
+    if (unit && n >= 3 && n <= 200) return { p: Math.round(n * unit * 0.8), label: `Lot de ${n} jeux ${plat.toUpperCase()} (~${unit} €/jeu)`, estimate: true };
+    return null;
+  }
+  if (/\b(?:console|manettes?|joy ?cons?)\b/.test(t)) return null; // une console dans une recherche jeux : pas de cote jeu
+  for (const g of GAMES) if (g.rx.test(t) && (!g.plat || !plat || g.plat === plat || (g.plat === 'switch' && plat === 'switch'))) {
+    const boxed = /\b(?:complet|cib|boite|notice|neuf|blister)\b/.test(t) && !g.plat ? 1.4 : 1; // rétro complet en boîte
+    return { p: Math.round(g.p * boxed), label: g.label + (boxed > 1 ? ' complet' : '') };
+  }
+  return null;
+}
+
 // Renvoie { p, label, vague? } ou null si le modèle n'est pas identifiable avec certitude
 function refFor(text, cat) {
   const t = N(text);
+  if (cat === 'jeux') return gameRef(t);
   // Cartes graphiques : carte seule, ou PC complet (estimation : la carte fait l'essentiel du prix)
   if (cat === 'informatique' || /\b(?:rtx|gtx|radeon|rx \d)\b/.test(t)) {
     for (const g of gpuRules) if (g.re.test(t)) {

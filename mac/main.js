@@ -1122,7 +1122,7 @@ async function doAction(type, p, fromWeb = false) {
     case 'pauseAll': { const any = state.watches.some((w) => w.active); state.watches.forEach((w) => (w.active = !any)); save(); scheduleAll(); break; }
     case 'refresh': pushState(); break;
     case 'installUpdate': if (!fromWeb) installUpdate(); break;
-    case 'checkUpdate': if (!fromWeb) checkUpdate(); break;
+    case 'checkUpdate': if (!fromWeb) checkUpdate(true); break;
     case 'deleteHit': { const ids = new Set([].concat(p)); const before = state.hits.length; state.hits = state.hits.filter((h, i) => { const del = ids.has(h.id); if (del && i < state.unread) state.unread--; return !del; }); state.unread = Math.max(0, Math.min(state.unread, state.hits.length)); if (state.hits.length !== before) save(); break; }
     case 'clearHits': state.hits = state.hits.filter((h) => h.fav); state.unread = 0; save(); break; // les favoris restent
     case 'toggleFav': { const h = state.hits.find((x) => x.id === p); if (h) { h.fav = !h.fav; save(); } break; }
@@ -1184,8 +1184,8 @@ function rewriteUrl(url, q, min, max) {
 
 // ---------- Mise à jour automatique (depuis les versions publiées sur GitHub) ----------
 const RELEASES = 'https://api.github.com/repos/mounirzayn/ping/releases/latest';
-async function checkUpdate() {
-  if (!BUILD.tag || onBattery()) return; // mise à jour : seulement sur secteur
+async function checkUpdate(force) {
+  if (!BUILD.tag || (!force && onBattery())) return; // auto : seulement sur secteur ; bouton « Rechercher » : toujours
   try {
     const j = await (await fetch(RELEASES, { headers: { 'User-Agent': 'Ping', Accept: 'application/vnd.github+json' } })).json();
     if (j.tag_name && j.tag_name > BUILD.tag) {
